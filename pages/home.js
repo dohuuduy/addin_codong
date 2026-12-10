@@ -9,7 +9,26 @@ page('home', {
       <h3>Hội đồng quản trị</h3><div id="hH"></div>
       <h3>Ban kiểm soát</h3><div id="hB"></div>
       <h3>Kiểm soát (13_KIEM_SOAT)</h3><div id="hK"></div>
-      <h3>Quy trình</h3><div id="hSteps"></div>`;
+      <h3>Quy trình</h3><div id="hSteps"></div>
+      <h3>Gắn add-in với file này</h3>
+      <div class="card small">
+        <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer">
+          <input type="checkbox" id="hAuto" style="margin-top:2px">
+          <span><b>Tự mở khung add-in mỗi khi mở file Excel này</b><br>
+          <span class="muted">Sau khi bật, bấm <b>Lưu (Ctrl+S)</b>. Máy nào đã cài add-in (chạy CaiDat.cmd 1 lần) thì mở file là có ngay bảng điều khiển.</span></span>
+        </label>
+      </div>`;
+    const auto = $('hAuto');
+    try {
+      auto.checked = !!Office.context.document.settings.get('Office.AutoShowTaskpaneWithDocument');
+      auto.onchange = () => {
+        const st = Office.context.document.settings;
+        if (auto.checked) st.set('Office.AutoShowTaskpaneWithDocument', true); else st.remove('Office.AutoShowTaskpaneWithDocument');
+        st.saveAsync(r => r.status === Office.AsyncResultStatus.Succeeded
+          ? msg(auto.checked ? 'Đã bật tự mở. Nhớ bấm Lưu (Ctrl+S) để ghi vào file.' : 'Đã tắt tự mở. Nhớ bấm Lưu (Ctrl+S).', 'ok')
+          : msg('Không ghi được thiết lập: ' + (r.error && r.error.message), 'err'));
+      };
+    } catch (e) { auto.disabled = true; }
     const steps = [
       ['setup', 'Chuẩn bị', 'Thông tin đại hội, số ghế, tiêu chí phiếu, ngưỡng, Ban kiểm phiếu'],
       ['codong', 'Danh sách cổ đông', 'Kiểm tra / nhập danh sách chốt quyền'],
