@@ -14,8 +14,10 @@ async function lockSheets() {
 }
 
 // ---------- Office settings (đi theo file .xlsx) ----------
-const sget = k => { try { return Office.context.document.settings.get(k); } catch (e) { return null; } };
+// Ở "cửa sổ lớn" (WIN) settings nằm ở taskpane – đọc từ bộ nhớ đệm BR.settings, ghi qua cầu nối
+const sget = k => { if (WIN) return BR.settings[k] == null ? null : BR.settings[k]; try { return Office.context.document.settings.get(k); } catch (e) { return null; } };
 function sset(obj) { // {key: value|null}
+  if (WIN) { for (const k in obj) BR.settings[k] = obj[k]; return brCall({ op: 'sset', obj }); }
   return new Promise((res, rej) => {
     try {
       const st = Office.context.document.settings;
@@ -26,7 +28,7 @@ function sset(obj) { // {key: value|null}
 }
 const KY = () => sget('dhd_ky') || null;          // kỳ hiện tại + lịch sử
 const KHOA = () => sget('dhd_khoa') || null;      // trạng thái khóa cứng
-const docUrl = () => { try { return Office.context.document.url || ''; } catch (e) { return ''; } };
+const docUrl = () => { if (WIN) return BR.url || ''; try { return Office.context.document.url || ''; } catch (e) { return ''; } };
 const fileName = u => String(u || '').split(/[\\/]/).pop();
 
 // ---------- dò ô không khóa (ô nhập liệu) ----------
@@ -56,7 +58,7 @@ function runsToRanges(props, c0, r0) {
   return out;
 }
 async function scanUnlocked(names) {
-  if (!Office.context.requirements.isSetSupported('ExcelApi', '1.9')) throw new Error('Excel này quá cũ (cần ExcelApi 1.9 – Microsoft 365 / Excel 2021 trở lên) để khóa cứng dữ liệu.');
+  if (!apiOk('ExcelApi', '1.9')) throw new Error('Excel này quá cũ (cần ExcelApi 1.9 – Microsoft 365 / Excel 2021 trở lên) để khóa cứng dữ liệu.');
   return Excel.run(async ctx => {
     const L = names.map(n => {
       const ws = ctx.workbook.worksheets.getItem(n), ur = ws.getUsedRange(false); // gồm cả ô trống có định dạng (ô nhập nền vàng)
@@ -152,6 +154,7 @@ function tenBanSao(ma, ver, nhan) { return `DHCD_${kyName(ma) || 'KY'}_v${ver}_$
 /* Tải bản sao file về máy (thư mục Downloads). Bản sao mang dấu "bản lưu" trong settings
    để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó. */
 async function taiBanSao(name, info) {
+  if (WIN) { const n = await brCall({ op: 'fn', name: 'taiBanSao', args: [name, info], user: S.user }); await brPull(); return n; }
   const k = KY() || {};
   await sset({ dhd_banluu: Object.assign({ ten: name, luc: nowSerial(), ky: k.ma || '', goc: fileName(docUrl()) }, info || {}) });
   let bytes;
@@ -160,6 +163,14 @@ async function taiBanSao(name, info) {
   const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: S.user || '', size: bytes.length }]).slice(-50);
   await sset({ dhd_ky: Object.assign({}, KY() || {}, { banSao: ds }) });
   return bytes.length;
+}
+
+// Mở bản sao của file hiện tại ở cửa sổ Excel mới (để khởi tạo kỳ mới)
+async function taoFileKyMoi() {
+  if (WIN) return brCall({ op: 'fn', name: 'taoFileKyMoi', args: [], user: S.user });
+  const bytes = await getFileBytes();
+  let bin = ''; for (let j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 32768));
+  await Excel.createWorkbook(btoa(bin));
 }
 
 async function tomTatKy() {
