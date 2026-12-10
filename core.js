@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.4.0';
+const APP_VER = '1.5.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -141,7 +141,7 @@ const MENU = [
   ['Ngày Đại hội', ['checkin', 'thamdu', 'phieu']],
   ['Bầu cử', ['kiemphieu', 'ketqua']],
   ['Biểu quyết tờ trình', ['totrinh', 'kpbq']],
-  ['Kết thúc', ['kiemsoat', 'bienban', 'word', 'chot', 'ky']]
+  ['Kết thúc', ['kiemsoat', 'bienban', 'word', 'chot', 'ky', 'luutru']]
 ];
 function page(id, def) { PAGES[id] = def; }
 function buildMenu() {
