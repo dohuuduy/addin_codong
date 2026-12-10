@@ -45,8 +45,9 @@ page('ky', {
           <label class="small"><input type="checkbox" id="kyKeepTT" checked disabled> Thông tin công ty & tham số bầu cử (01_THONG_TIN)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepBKP"> Chủ tọa, thư ký, Ban kiểm phiếu (01_THONG_TIN B36:B42)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepCD"> Danh sách cổ đông (02_CO_DONG)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepUV"> Danh sách ứng viên (03_UNG_VIEN)</label>
-          <div class="small muted" style="margin-top:4px">Luôn xóa: check-in, báo cáo tham dự, phiếu kiểm phiếu HĐQT/BKS/bầu lại, trạng thái nhập phiếu, chốt, nhật ký.</div>
+          <label class="small"><input type="checkbox" id="kyKeepUV"> Danh sách ứng viên (03_UNG_VIEN)</label><br>
+          <label class="small"><input type="checkbox" id="kyKeepTT2"> Danh sách tờ trình (15_TO_TRINH) – thường mỗi kỳ khác nhau</label>
+          <div class="small muted" style="margin-top:4px">Luôn xóa: check-in, báo cáo tham dự, phiếu kiểm phiếu HĐQT/BKS/bầu lại, phiếu biểu quyết tờ trình, trạng thái nhập phiếu, chốt, nhật ký.</div>
           <div class="row" style="margin-top:6px"><button class="btn primary" id="kyInit">Khởi tạo kỳ mới</button></div>
         </div>`;
     }
@@ -63,7 +64,8 @@ page('ky', {
         <small>Đại hội ${esc(fmtD(t.ngayDH))}${t.diaDiem ? ' tại ' + esc(t.diaDiem) : ''} · CP dự họp ${esc(fmtN(t.cpDuHop, 0))} (${esc(fmtP(t.tyLe))}) · ${esc(t.soCD || '')} CĐ</small><br>
         <small>Chốt ${esc(fmtDT(x.chotLuc))} · ${esc(x.chotBoi || '')} · file: ${esc(x.file || '?')}</small>
         ${t.trungCuHDQT && t.trungCuHDQT.length ? `<br><small><b>HĐQT:</b> ${esc(t.trungCuHDQT.join(', '))}</small>` : ''}
-        ${t.trungCuBKS && t.trungCuBKS.length ? `<br><small><b>BKS:</b> ${esc(t.trungCuBKS.join(', '))}</small>` : ''}</div>`;
+        ${t.trungCuBKS && t.trungCuBKS.length ? `<br><small><b>BKS:</b> ${esc(t.trungCuBKS.join(', '))}</small>` : ''}
+        ${t.toTrinh && t.toTrinh.length ? `<br><small><b>Tờ trình:</b> ${t.toTrinh.map(x => `số ${esc(x.so)} ${esc(fmtP(x.dy))} – ${esc(x.kq)}`).join('; ')}</small>` : ''}</div>`;
     }).join('') : '<div class="small muted">Chưa có kỳ nào được chốt.</div>';
   },
 
@@ -103,11 +105,12 @@ page('ky', {
     if (ma === String(k.ma)) return msg('Mã kỳ mới phải khác kỳ cũ.', 'err');
     if (KHOA() && KHOA().on && !pw) { $('kyPw').focus(); return msg('Nhập mật khẩu khóa của kỳ cũ.', 'err'); }
     if (!confirm2($('kyInit'), 'Bấm lại để XÓA dữ liệu kỳ cũ trong bản sao')) return;
-    const keepCD = $('kyKeepCD').checked, keepUV = $('kyKeepUV').checked, keepBKP = $('kyKeepBKP').checked;
+    const keepCD = $('kyKeepCD').checked, keepUV = $('kyKeepUV').checked, keepBKP = $('kyKeepBKP').checked, keepTT = $('kyKeepTT2').checked;
     try {
       msg('Đang khởi tạo kỳ mới…', 'info');
       let map = KHOA() && KHOA().map;
-      if (!map) map = (await scanUnlocked(LOCK_SHEETS)).map;
+      if (!map) map = (await scanUnlocked(await lockSheets())).map;
+      const ex = await sheetsExist([SH.TTR, SH.KBQ]), hasTT = ex[SH.TTR] && ex[SH.KBQ];
       // các sheet xóa toàn bộ ô nhập từ dòng dữ liệu đầu tiên
       const rowsFrom = { [SH.CI]: 6, [SH.DK]: 6, [SH.KPH]: 6, [SH.KPB]: 6, [SH.BLH]: 6, [SH.BLB]: 6, [SH.NK]: 5 };
       if (!keepCD) rowsFrom[SH.CD] = 5;
@@ -130,13 +133,20 @@ page('ky', {
         bl.getRange('B6').values = [['Chưa bầu lại']]; bl.getRange('D6').values = [['']];
         bl.getRange('B28').values = [['Chưa bầu lại']]; bl.getRange('D28').values = [['']];
         wb.worksheets.getItem(SH.BC).getRange('C5:C7').values = [[1], [''], ['']];
+        if (hasTT) { // biểu quyết tờ trình: luôn xóa phiếu; tờ trình tùy chọn giữ
+          const k = wb.worksheets.getItem(SH.KBQ);
+          [`B${KBQ_FIRST}:B${KBQ_LAST}`, `F${KBQ_FIRST}:${TT_LAST_COL}${KBQ_LAST}`, `AJ${KBQ_FIRST}:AL${KBQ_LAST}`].forEach(a => k.getRange(a).clear(Excel.ClearApplyTo.contents));
+          const t = wb.worksheets.getItem(SH.TTR);
+          t.getRange('C3:C4').values = [['Đang kiểm phiếu'], ['']];
+          if (!keepTT) t.getRange('B6:F35').clear(Excel.ClearApplyTo.contents);
+        }
       });
       const old = Object.assign({}, k); delete old.lichSu;
       await sset({
         dhd_ky: { ma, ten, trangThai: 'DANG_NHAP', taoLuc: nowSerial(), taoBoi: S.user, lichSu: [...(k.lichSu || []), old] },
         dhd_khoa: null
       });
-      await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma} từ bản sao kỳ ${k.ma}`, `Giữ: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'Ban kiểm phiếu'].filter(Boolean).join(', ') || 'chỉ thông tin công ty'}`);
+      await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma} từ bản sao kỳ ${k.ma}`, `Giữ: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'Ban kiểm phiếu', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'chỉ thông tin công ty'}`);
       await refresh(false);
       msg(`Đã khởi tạo kỳ ${ma}. Bấm Lưu (Ctrl+S) và đặt TÊN FILE MỚI cho kỳ này. Nhớ cập nhật ngày họp, số ghế… ở Thiết lập.`, 'ok');
     } catch (e) { fail(e); }

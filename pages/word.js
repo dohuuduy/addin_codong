@@ -3,7 +3,8 @@ const WORD_LIBS = ['https://cdn.jsdelivr.net/npm/pizzip@3.1.7/dist/pizzip.min.js
   'https://cdn.jsdelivr.net/npm/docxtemplater@3.47.4/build/docxtemplater.js'];
 const WORD_BUILTIN = [
   { id: 'bb_hdqt', ten: 'Biên bản kiểm phiếu bầu HĐQT', file: 'templates/BB_KiemPhieu_HDQT.docx', out: 'BB_KiemPhieu_HDQT' },
-  { id: 'bb_bks', ten: 'Biên bản kiểm phiếu bầu BKS', file: 'templates/BB_KiemPhieu_BKS.docx', out: 'BB_KiemPhieu_BKS' }
+  { id: 'bb_bks', ten: 'Biên bản kiểm phiếu bầu BKS', file: 'templates/BB_KiemPhieu_BKS.docx', out: 'BB_KiemPhieu_BKS' },
+  { id: 'bb_bq', ten: 'Biên bản kiểm phiếu biểu quyết tờ trình', file: 'templates/BB_KiemPhieu_BieuQuyet.docx', out: 'BB_KiemPhieu_BieuQuyet' }
 ];
 let wordLibP = null;
 function loadWordLibs() {
@@ -66,6 +67,23 @@ async function wordData() {
     D[p + '_trung_cu'] = L.filter(v => /^TRÚNG CỬ/i.test(String(v[9]))).map((v, i) => ({ stt: i + 1, ma: v[1], ho_ten: v[2], loai: v[3], so_phieu: N(v[4]), ty_le: P(v[5]) }));
   };
   grp('hdqt', r.h, r.hp, r.hb[0][0]); grp('bks', r.b, r.bp, r.bb[0][0]);
+  // biểu quyết tờ trình (nếu file đã có sheet 15/16)
+  D.to_trinh = []; D.tt_so_phieu = ''; D.tt_so_phieu_hop_le = ''; D.tt_so_thong_qua = ''; D.tt_ban_nhap = '';
+  try {
+    const ex = await sheetsExist([SH.TTR]);
+    if (ex[SH.TTR]) {
+      const t = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:R35'] });
+      const [, , e3, , , , i3] = t.top[0], [, , e4, , g4, , i4] = t.top[1];
+      D.tt_so_phieu = N(e3); D.tt_so_phieu_hop_le = N(e4); D.tt_so_thong_qua = g4; D.tt_ban_nhap = i3 === true ? '' : 'BẢN NHÁP – ' + i4;
+      D.to_trinh = t.t.filter(v => v[1] !== '').map(v => ({
+        so: v[0], noi_dung: v[1], loai: v[2], nguong: `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`,
+        mau_so: N(v[6]), cp_loai_tru: num(v[5]) ? N(v[5]) : '',
+        dong_y: N(v[7]), tl_dong_y: P(v[8]), khong_dong_y: N(v[9]), tl_khong_dong_y: P(v[10]),
+        khong_y_kien: N(v[11]), tl_khong_y_kien: P(v[12]), khong_hop_le: N(v[13]), tl_khong_hop_le: P(v[14]),
+        khong_bieu_quyet: N(v[15]), tl_khong_bieu_quyet: P(v[16]), ket_qua: v[17]
+      }));
+    }
+  } catch (e) { console.warn('to_trinh', e); }
   return D;
 }
 
