@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.6.0';
+const APP_VER = '1.7.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -149,7 +149,8 @@ function page(id, def) { PAGES[id] = def; }
 function buildMenu() {
   $('menu').innerHTML = MENU.map(([g, ids]) => `<h4>${esc(g)}</h4>` +
     ids.filter(id => PAGES[id]).map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('')).join('');
-  $('menu').querySelectorAll('a').forEach(a => a.onclick = () => { $('menu').hidden = true; show(a.dataset.p); });
+  if (WIN) $('menu').insertAdjacentHTML('afterbegin', `<div class="brand">DHD Election Control<small>Kiểm soát Đại hội đồng cổ đông</small></div>`);
+  $('menu').querySelectorAll('a').forEach(a => a.onclick = () => { if (!WIN) $('menu').hidden = true; show(a.dataset.p); });
 }
 // Thứ tự các bước (theo menu) để đi Trước/Sau; lịch sử để Quay lại
 const ORDER = () => MENU.flatMap(([, ids]) => ids).filter(id => PAGES[id]);
@@ -184,19 +185,57 @@ async function show(id, arg, isBack) {
   }
   S.page = id; S.arg = arg; S.pageObj = PAGES[id];
   $('ttl').textContent = PAGES[id].title;
-  $('menu').hidden = true;
+  $('menu').hidden = !WIN;                 // cửa sổ lớn: menu luôn hiện bên trái
   buildMenu(); buildNav(); msg('');
   const v = $('view'); v.innerHTML = '';
+  if (WIN) { try { await brPull(); } catch (e) { fail(e); } }
   try { await loadState(); } catch (e) { fail(e); }
   try { await PAGES[id].mount(v, arg); } catch (e) { fail(e); }
   window.scrollTo(0, 0);
+  syncSheet();
+}
+
+// ---------- Cỡ chữ (phóng to/thu nhỏ toàn bộ khung) ----------
+const ZOOMS = [0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
+function lsGet(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+function applyZoom(z) {
+  z = Math.min(ZOOMS[ZOOMS.length - 1], Math.max(ZOOMS[0], +z || 1));
+  document.body.style.zoom = z; lsSet('dhd_zoom', z);
+  if ($('zVal')) $('zVal').textContent = Math.round(z * 100) + '%';
+}
+function stepZoom(d) {
+  const cur = +lsGet('dhd_zoom', 1); let i = ZOOMS.findIndex(x => x >= cur - 0.001); if (i < 0) i = 1;
+  applyZoom(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, i + d))]);
+}
+
+// ---------- Tự chuyển sang sheet tương ứng với màn hình ----------
+const PAGE_SHEET = {
+  home: () => SH.DB, setup: () => SH.TT, codong: () => SH.CD, ungvien: () => SH.UV, checkin: () => SH.CI, thamdu: () => SH.BC,
+  phieu: () => SH.DK, kiemphieu: p => (typeof KP_MODES !== 'undefined' && KP_MODES[p.mode] ? KP_MODES[p.mode].sheet : SH.KPH),
+  ketqua: p => (p.g === 'bks' ? SH.KQB : SH.KQH), kiemsoat: () => SH.KS, bienban: () => SH.BBH, chot: () => SH.NK,
+  totrinh: () => SH.TTR, kpbq: () => SH.KBQ, luutru: () => SH.LT
+};
+const autoSheetOn = () => lsGet('dhd_autosheet', '1') === '1';
+async function syncSheet() {
+  if (!autoSheetOn() || !S.page || !PAGE_SHEET[S.page]) return;
+  const name = PAGE_SHEET[S.page](S.pageObj || {});
+  if (!name) return;
+  try {
+    await Excel.run(async ctx => {
+      const ws = ctx.workbook.worksheets.getItemOrNullObject(name); ws.load('isNullObject');
+      const act = ctx.workbook.worksheets.getActiveWorksheet(); act.load('name');
+      await ctx.sync();
+      if (!ws.isNullObject && act.name !== name) { ws.activate(); await ctx.sync(); }
+    });
+  } catch (e) { console.warn('syncSheet', e); }   // không làm phiền người dùng nếu không chuyển được
 }
 async function refresh(quiet) {
   if (!S.pageObj) return;
   try { await loadState(); if (S.pageObj.load) await S.pageObj.load(quiet); } catch (e) { if (!quiet) fail(e); }
 }
 let chgTimer = null;
-function onSheetChanged() { clearTimeout(chgTimer); chgTimer = setTimeout(() => refresh(true), 600); }
+function onSheetChanged() { clearTimeout(chgTimer); chgTimer = setTimeout(() => refresh(true), 600); if (!WIN) brNotifyChanged(); }
 
 // Tạo nhanh các phần tử
 function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
@@ -208,6 +247,10 @@ function selOpts(list, cur) {
 
 // ---------------- khởi động ----------------
 Office.onReady(async () => {
+  if (WIN) { try { await brInitWin(); } catch (e) { fail(e); } document.title = 'DHD Election Control – cửa sổ lớn'; }
+  $('winBtn').title = WIN ? 'Đóng cửa sổ lớn (quay về taskpane)' : 'Mở cửa sổ lớn – giao diện dạng phần mềm';
+  $('winBtn').textContent = WIN ? '✕' : '⧉';
+  $('winBtn').onclick = () => WIN ? brCloseWin() : brOpenWin();
   try { S.user = localStorage.getItem('dhd_user') || ''; } catch (e) { }
   $('user').value = S.user;
   $('user').oninput = () => { S.user = $('user').value; try { localStorage.setItem('dhd_user', S.user); } catch (e) { } };
@@ -215,7 +258,7 @@ Office.onReady(async () => {
   $('backBtn').onclick = back;
   $('homeBtn').onclick = () => show('home');
   // bấm ra ngoài thì đóng menu
-  document.addEventListener('click', e => { if (!$('menu').hidden && !$('menu').contains(e.target)) $('menu').hidden = true; });
+  document.addEventListener('click', e => { if (!WIN && !$('menu').hidden && !$('menu').contains(e.target)) $('menu').hidden = true; });
   // phím tắt: Alt+← quay lại, Alt+Home trang chủ, Alt+PageUp/PageDown bước trước/sau, Esc đóng menu
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { $('menu').hidden = true; return; }
@@ -227,7 +270,11 @@ Office.onReady(async () => {
     else if (e.key === 'PageDown' && i >= 0 && i < o.length - 1) { e.preventDefault(); show(o[i + 1]); }
   });
   $('reloadBtn').onclick = () => refresh(false).then(() => msg('Đã tải lại dữ liệu.', 'info'));
-  try {
+  applyZoom(lsGet('dhd_zoom', 1));
+  $('zIn').onclick = () => stepZoom(1); $('zOut').onclick = () => stepZoom(-1);
+  $('autoSh').checked = autoSheetOn();
+  $('autoSh').onchange = () => { lsSet('dhd_autosheet', $('autoSh').checked ? '1' : '0'); if ($('autoSh').checked) syncSheet(); };
+  if (!WIN) try {
     await Excel.run(async ctx => {
       for (const s of WATCH) { try { ctx.workbook.worksheets.getItem(s).onChanged.add(onSheetChanged); } catch (e) { } }
       await ctx.sync();
