@@ -47,7 +47,7 @@ page('ky', {
           <label class="small"><input type="checkbox" id="kyKeepCD"> Danh sách cổ đông (02_CO_DONG)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepUV"> Danh sách ứng viên (03_UNG_VIEN)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepTT2"> Danh sách tờ trình (15_TO_TRINH) – thường mỗi kỳ khác nhau</label>
-          <div class="small muted" style="margin-top:4px">Luôn xóa: check-in, báo cáo tham dự, phiếu kiểm phiếu HĐQT/BKS/bầu lại, phiếu biểu quyết tờ trình, trạng thái nhập phiếu, chốt, nhật ký.</div>
+          <div class="small muted" style="margin-top:4px">Luôn xóa: check-in, báo cáo tham dự, phiếu kiểm phiếu HĐQT/BKS/bầu lại, phiếu biểu quyết tờ trình, trạng thái nhập phiếu, chốt, nhật ký.<br>Luôn giữ nguyên và vẫn khóa mật khẩu: <b>17_LUU_TRU_KY</b> (kết quả các kỳ trước).</div>
           <div class="row" style="margin-top:6px"><button class="btn primary" id="kyInit">Khởi tạo kỳ mới</button></div>
         </div>`;
     }

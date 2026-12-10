@@ -14,6 +14,10 @@ page('chot', {
         <div class="field"><label>Mật khẩu khóa dữ liệu (tối thiểu 4 ký tự)</label><input id="chPw" type="password" autocomplete="new-password"></div>
         <div class="field"><label>Nhập lại mật khẩu</label><input id="chPw2" type="password" autocomplete="new-password"></div>
         <div class="hint small">Khi chốt, mọi ô nhập liệu của các sheet bị <b>khóa bằng mật khẩu</b> – kể cả gõ trực tiếp trên sheet. Hãy ghi mật khẩu vào nơi an toàn: <b>mất mật khẩu thì không mở được</b>.</div>
+        <hr>
+        <b class="small">Lưu trữ kết quả kỳ vào sheet 17_LUU_TRU_KY</b>
+        <div class="field"><label id="chLtLbl">Mật khẩu lưu trữ</label><input id="chLtPw" type="password" autocomplete="new-password"><span class="hint" id="chLtHint"></span></div>
+        <label class="small"><input type="checkbox" id="chLtDh" checked> Lưu cả danh sách cổ đông dự họp</label>
       </div>
       <div class="row"><button class="btn primary" id="chLock">CHỐT KẾT QUẢ & KHÓA</button><button class="btn danger auto" id="chUnlock">Mở chốt</button></div>
       <div class="card" id="chWhyF" hidden>
@@ -62,6 +66,11 @@ page('chot', {
       $('chKyMa').value = (k && k.ma) || String(nam);
       $('chKyTen').value = (k && k.ten) || `ĐHĐCĐ năm ${nam}`;
     }
+    this.ltHas = await ltExists();
+    $('chLtLbl').textContent = this.ltHas ? 'Mật khẩu lưu trữ (đã đặt từ kỳ trước) *' : 'Đặt mật khẩu lưu trữ (để trống = dùng mật khẩu khóa kỳ)';
+    $('chLtHint').innerHTML = this.ltHas
+      ? `Sheet lưu trữ đang có ${(LTI() && LTI().ky || []).length || 'các'} kỳ. Cần mật khẩu này để ghi thêm kỳ mới; ai muốn sửa dữ liệu kỳ cũ trên sheet cũng phải có mật khẩu này.`
+      : 'Mật khẩu này dùng cho sheet lưu trữ qua <b>mọi kỳ sau</b> – ghi lại cẩn thận.';
     if (kh && kh.on) $('chSt').innerHTML += `<div class="banner err small">🔒 Dữ liệu đang KHÓA bằng mật khẩu${kh.boi ? ' – ' + esc(kh.boi) : ''}${kh.luc ? ' · ' + esc(fmtDT(kh.luc)) : ''}</div>`;
     const L = r.nk.map((v, i) => ({ row: 5 + i, v })).filter(x => x.v[1] !== '');
     this.nkFree = r.nk.findIndex(v => v[1] === '' || v[1] == null);
@@ -80,17 +89,23 @@ page('chot', {
     if (!ma) { $('chKyMa').focus(); return msg('Nhập mã kỳ đại hội.', 'err'); }
     if (pw.length < 4) { $('chPw').focus(); return msg('Mật khẩu khóa tối thiểu 4 ký tự.', 'err'); }
     if (pw !== $('chPw2').value) { $('chPw2').focus(); return msg('Hai lần nhập mật khẩu không khớp.', 'err'); }
+    const ltPw = $('chLtPw').value || (this.ltHas ? '' : pw);
+    if (this.ltHas && !ltPw) { $('chLtPw').focus(); return msg('Nhập mật khẩu lưu trữ (đã đặt ở kỳ trước).', 'err'); }
+    if (ltPw.length < 4) { $('chLtPw').focus(); return msg('Mật khẩu lưu trữ tối thiểu 4 ký tự.', 'err'); }
     if (!confirm2($('chLock'), 'Bấm lại để CHỐT & KHÓA')) return;
     try {
-      msg('Đang chốt và khóa dữ liệu…', 'info');
+      msg('Đang ghi lưu trữ, chốt và khóa dữ liệu…', 'info');
       const t = nowSerial();
+      // ghi lưu trữ trước – nếu sai mật khẩu lưu trữ thì dừng, chưa chốt gì
+      const lt = await luuTruKy(ma, ten, t, S.user, ltPw, $('chLtDh').checked);
       await write([[SH.TT, 'B44:B47', [['Đã lưu'], ['ĐÃ CHỐT'], [S.user], [t]]]]);
       await logNK('01_THONG_TIN!B45', `CHỐT KẾT QUẢ BẦU CỬ – kỳ ${ma} (khóa mật khẩu)`, '', $('chFile').value);
       const old = KY() || {};
       await sset({ dhd_ky: { ma, ten, trangThai: 'DA_CHOT', chotLuc: t, chotBoi: S.user, url: docUrl(), file: fileName(docUrl()), tomTat: await tomTatKy(), lichSu: old.lichSu || [], taoLuc: old.taoLuc || '' } });
       await hardLock(pw);
-      $('chPw').value = $('chPw2').value = '';
-      await refresh(false); msg('Đã CHỐT và KHÓA dữ liệu kỳ ' + ma + '. Bấm Lưu (Ctrl+S) để ghi vào file.', 'ok');
+      $('chPw').value = $('chPw2').value = $('chLtPw').value = '';
+      await refresh(false);
+      msg(`Đã CHỐT và KHÓA dữ liệu kỳ ${ma}. Đã lưu ${lt.n} dòng vào 17_LUU_TRU_KY${lt.moi ? ` (sheet mới tạo – mật khẩu lưu trữ ${ltPw === pw ? 'trùng mật khẩu khóa kỳ' : 'là mật khẩu vừa đặt'})` : ''}. Bấm Lưu (Ctrl+S) để ghi vào file.`, 'ok');
     } catch (e) { fail(e); }
   },
   async unlock() {
