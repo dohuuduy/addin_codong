@@ -20,14 +20,10 @@ page('home', {
       </div>`;
     const auto = $('hAuto');
     try {
-      auto.checked = !!Office.context.document.settings.get('Office.AutoShowTaskpaneWithDocument');
-      auto.onchange = () => {
-        const st = Office.context.document.settings;
-        if (auto.checked) st.set('Office.AutoShowTaskpaneWithDocument', true); else st.remove('Office.AutoShowTaskpaneWithDocument');
-        st.saveAsync(r => r.status === Office.AsyncResultStatus.Succeeded
-          ? msg(auto.checked ? 'Đã bật tự mở. Nhớ bấm Lưu (Ctrl+S) để ghi vào file.' : 'Đã tắt tự mở. Nhớ bấm Lưu (Ctrl+S).', 'ok')
-          : msg('Không ghi được thiết lập: ' + (r.error && r.error.message), 'err'));
-      };
+      auto.checked = !!sget('Office.AutoShowTaskpaneWithDocument');
+      auto.onchange = () => sset({ 'Office.AutoShowTaskpaneWithDocument': auto.checked ? true : null })
+        .then(() => msg(auto.checked ? 'Đã bật tự mở. Nhớ bấm Lưu (Ctrl+S) để ghi vào file.' : 'Đã tắt tự mở. Nhớ bấm Lưu (Ctrl+S).', 'ok'))
+        .catch(e => msg('Không ghi được thiết lập: ' + (e && e.message), 'err'));
     } catch (e) { auto.disabled = true; }
     const steps = [
       ['setup', 'Chuẩn bị', 'Thông tin đại hội, số ghế, tiêu chí phiếu, ngưỡng, Ban kiểm phiếu'],
