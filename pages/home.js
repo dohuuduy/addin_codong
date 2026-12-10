@@ -1,0 +1,62 @@
+/* Tổng quan – thay cho 00_DASHBOARD, kèm quy trình 11 bước */
+page('home', {
+  title: 'Tổng quan',
+  async mount(el) {
+    this.el = el;
+    el.innerHTML = `
+      <div id="hName" class="banner info">…</div>
+      <div class="kpis" id="hKpi"></div>
+      <h3>Hội đồng quản trị</h3><div id="hH"></div>
+      <h3>Ban kiểm soát</h3><div id="hB"></div>
+      <h3>Kiểm soát (13_KIEM_SOAT)</h3><div id="hK"></div>
+      <h3>Quy trình</h3><div id="hSteps"></div>`;
+    const steps = [
+      ['setup', 'Chuẩn bị', 'Thông tin đại hội, số ghế, tiêu chí phiếu, ngưỡng, Ban kiểm phiếu'],
+      ['codong', 'Danh sách cổ đông', 'Kiểm tra / nhập danh sách chốt quyền'],
+      ['ungvien', 'Ứng viên', 'Nhóm, mã, họ tên, ngày CBTT, loại TV / xác nhận tiêu chuẩn'],
+      ['checkin', 'Check-in', 'Trực tiếp / ủy quyền – ngày Đại hội'],
+      ['thamdu', 'Báo cáo tham dự', 'Điều kiện tiến hành (Đ19), in cho Ban kiểm tra tư cách CĐ'],
+      ['phieu', 'Phát phiếu', 'Mã phiếu HĐ-/BK-, số phiếu bầu, theo dõi thu phiếu'],
+      ['kiemphieu', 'Kiểm phiếu', 'Nhập từng tờ phiếu HĐQT / BKS, kết thúc nhập'],
+      ['ketqua', 'Kết quả & bầu lại', 'Xếp hạng, trúng cử, bằng phiếu / dưới ngưỡng'],
+      ['kiemsoat', 'Kiểm soát', '39 kiểm tra – xử lý hết mục đỏ'],
+      ['bienban', 'Công bố & biên bản', 'Văn bản đọc tại Đại hội, biên bản A4'],
+      ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký']
+    ];
+    $('hSteps').innerHTML = steps.map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
+    $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
+    await this.load();
+  },
+  async load() {
+    const r = await read({
+      tt: [SH.TT, 'A1:B14'], qh: [SH.KQH, 'Q6:Q37'], qb: [SH.KQB, 'Q6:Q37'],
+      ks: [SH.KS, 'A3:F3'], bl: [SH.BL, 'E3']
+    });
+    const T = k => r.tt[k - 1][1];
+    $('hName').innerHTML = `${esc(T(4) || '(chưa nhập tên công ty)')} – ĐHĐCĐ ${esc(fmtD(T(5)))}<br><small>${esc(r.tt[1][0])}</small>`;
+    $('hName').className = 'banner ' + (S.locked ? 'err' : 'info');
+    $('hKpi').innerHTML = [
+      [fmtN(T(8), 0), 'CP có quyền biểu quyết'], [fmtN(T(11), 0), 'CP dự họp'],
+      [fmtP(T(12)), 'Tỷ lệ dự họp (cần > 50%)'], [fmtN(T(13), 0), 'CĐ / đại diện dự họp']
+    ].map(k => `<div class="kpi"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
+    const blk = (q, id, kq) => {
+      const Q = n => q[n - 6][0];
+      $(id).innerHTML = `<div class="banner ${cls(Q(37))}">${esc(Q(37))}</div>
+        <div class="kv">
+          <div>Ứng viên / số ghế</div><div>${Q(7)} / ${Q(6)}</div>
+          <div>Phiếu phát ra / đã nhập</div><div>${Q(8)} / ${Q(9)}</div>
+          <div>Hợp lệ / không hợp lệ</div><div>${num(Q(10))} / ${num(Q(11))}</div>
+          <div>Chờ BKP / lỗi nhập</div><div>${num(Q(12))} / ${num(Q(13))}</div>
+          <div>Phiếu chưa thu về</div><div>${num(Q(14))}</div>
+          <div>Số người trúng cử</div><div>${num(Q(31))} / ${Q(6)}</div>
+        </div>
+        <div class="row" style="margin-top:6px"><button class="btn" data-g="kiemphieu" data-a="${kq}">Kiểm phiếu</button><button class="btn" data-g="ketqua" data-a="${kq}">Kết quả</button></div>`;
+      $(id).querySelectorAll('button').forEach(b => b.onclick = () => show(b.dataset.g, b.dataset.a));
+    };
+    blk(r.qh, 'hH', 'hdqt'); blk(r.qb, 'hB', 'bks');
+    $('hK').innerHTML = `<div class="banner ${cls(r.ks[0][5])}">${esc(r.ks[0][5])}</div><div class="small">${esc(r.ks[0][0])}</div>
+      <div class="small muted" style="margin-top:4px">${esc(r.bl[0][0])}</div>
+      <button class="btn" style="margin-top:6px" id="hGoKs">Xem chi tiết kiểm soát</button>`;
+    $('hGoKs').onclick = () => show('kiemsoat');
+  }
+});

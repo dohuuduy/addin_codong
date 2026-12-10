@@ -1,0 +1,189 @@
+/* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
+'use strict';
+
+const APP_VER = '1.1.0';
+
+// Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
+const SH = {
+  DB: '00_DASHBOARD', HD: '00_HUONG_DAN', DL: '00_DIEU_LE', TT: '01_THONG_TIN',
+  CD: '02_CO_DONG', CI: '02B_CHECKIN', BC: '02C_BC_THAM_DU', UV: '03_UNG_VIEN',
+  DK: '04_DANG_KY', KPH: '05_KP_HDQT', KPB: '06_KP_BKS', KQH: '07_KQ_HDQT', KQB: '08_KQ_BKS',
+  BL: '09_BAU_LAI', BLH: '09A_KP_BL_HDQT', BLB: '09B_KP_BL_BKS', KS: '13_KIEM_SOAT',
+  BBH: '10_BB_HDQT', BBB: '11_BB_BKS', CB: '12_CONG_BO', NK: '14_NHAT_KY'
+};
+// Sheet có ô nhập liệu – khi thay đổi thì tải lại màn hình đang mở
+const WATCH = [SH.TT, SH.CD, SH.CI, SH.BC, SH.UV, SH.KPH, SH.KPB, SH.BL, SH.BLH, SH.BLB, SH.NK];
+
+const S = { user: '', locked: false, page: null, pageObj: null, ready: false };
+
+// ---------------- tiện ích ----------------
+const $ = id => document.getElementById(id);
+const esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c =>
+  ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const norm = t => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .replace(/đ/gi, 'd').toLowerCase().trim();
+const isNum = v => typeof v === 'number' && !isNaN(v);
+const num = v => isNum(v) ? v : (v === '' || v == null ? 0 : (Number(v) || 0));
+const fmtN = (v, d = 2) => (v === '' || v == null || (typeof v !== 'number' && isNaN(Number(v)))) ? (v == null ? '' : String(v))
+  : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d });
+const fmtP = (v, d = 2) => (v === '' || v == null || isNaN(Number(v))) ? '' : (Number(v) * 100).toFixed(d).replace('.', ',') + '%';
+const pad2 = n => String(n).padStart(2, '0');
+const pad4 = n => String(n).padStart(4, '0');
+function serialToDate(s) { return new Date(Math.round((s - 25569) * 86400000)); } // dùng getUTC*
+function fmtD(s) { if (!isNum(s) || !s) return s ? String(s) : ''; const d = serialToDate(s); return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; }
+function fmtDT(s) { if (!isNum(s) || !s) return s ? String(s) : ''; const d = serialToDate(s); return `${fmtD(s)} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; }
+function nowSerial() { const d = new Date(); return 25569 + (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000; }
+function serialToInputDate(s) { if (!isNum(s) || !s) return ''; const d = serialToDate(s); return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; }
+function serialToInputDT(s) { if (!isNum(s) || !s) return ''; const d = serialToDate(s); return `${serialToInputDate(s)}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; }
+function inputToSerial(v) { // 'yyyy-mm-dd' hoặc 'yyyy-mm-ddThh:mm'
+  if (!v) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(v); if (!m) return '';
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)) / 86400000 + 25569;
+}
+function colLetter(n) { let s = ''; n++; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; } // 0 → A
+function colIndex(l) { let n = 0; for (const c of l.toUpperCase()) n = n * 26 + (c.charCodeAt(0) - 64); return n - 1; } // A → 0
+
+// Phân loại màu theo chữ trạng thái trong file
+function cls(t) {
+  const s = String(t || '').toUpperCase();
+  if (!s) return 'gray';
+  if (/^(LỖI|KHÔNG HỢP LỆ|KHÔNG TRÚNG|KHÔNG ĐỦ|CÓ LỖI)/.test(s)) return 'err';
+  if (/^(CẢNH BÁO|CHỜ|BẰNG PHIẾU|DƯỚI NGƯỠNG|CẦN|CÓ PHIẾU CHỜ)/.test(s)) return 'warn';
+  if (/^(HỢP LỆ|TRÚNG CỬ|OK|ĐỦ|ĐÃ)/.test(s)) return 'ok';
+  return 'gray';
+}
+const chip = t => t === '' || t == null ? '' : `<span class="chip ${cls(t)}">${esc(t)}</span>`;
+
+// ---------------- thông báo ----------------
+let msgTimer = null;
+function msg(t, c) {
+  const m = $('msg'); clearTimeout(msgTimer);
+  m.className = c || ''; m.textContent = t || '';
+  if (t && (c === 'ok' || c === 'info')) msgTimer = setTimeout(() => { m.textContent = ''; m.className = ''; }, 7000);
+}
+function fail(e) {
+  console.error(e);
+  let t = e && e.message ? e.message : String(e);
+  if (/ItemNotFound|không tìm thấy|does not exist/i.test(t)) t += '\n→ File đang mở có đúng là file bầu cử DHD (có đủ các sheet 01_THONG_TIN, 02B_CHECKIN, 05_KP_HDQT…) không?';
+  msg('Lỗi: ' + t, 'err');
+}
+// Nút bấm 2 lần để xác nhận (confirm() bị chặn trong khung add-in)
+function confirm2(btn, text) {
+  if (btn.dataset.armed === '1') { btn.dataset.armed = ''; btn.textContent = btn.dataset.label; btn.classList.remove('armed'); return true; }
+  btn.dataset.label = btn.textContent; btn.dataset.armed = '1'; btn.textContent = text || 'Bấm lần nữa để xác nhận';
+  btn.classList.add('armed');
+  setTimeout(() => { if (btn.dataset.armed === '1') { btn.dataset.armed = ''; btn.textContent = btn.dataset.label; btn.classList.remove('armed'); } }, 4000);
+  return false;
+}
+
+// ---------------- Excel ----------------
+// read({k: [sheet, 'A1:B2'], ...}) → {k: values2D}
+async function read(spec) {
+  return Excel.run(async ctx => {
+    const rs = {};
+    for (const k in spec) { const [s, a] = spec[k]; rs[k] = ctx.workbook.worksheets.getItem(s).getRange(a); rs[k].load('values'); }
+    await ctx.sync();
+    const out = {}; for (const k in rs) out[k] = rs[k].values; return out;
+  });
+}
+// write([[sheet, 'A1:B1', [[v1, v2]]], ...]) – một lần sync
+async function write(list) {
+  return Excel.run(async ctx => {
+    for (const [s, a, v] of list) ctx.workbook.worksheets.getItem(s).getRange(a).values = v;
+    await ctx.sync();
+  });
+}
+async function go(sheet, addr) {
+  try {
+    await Excel.run(async ctx => {
+      const ws = ctx.workbook.worksheets.getItem(sheet); ws.activate();
+      if (addr) ws.getRange(addr).select();
+      await ctx.sync();
+    });
+  } catch (e) { fail(e); }
+}
+// Ghi 1 dòng vào 14_NHAT_KY (dòng trống đầu tiên trong B5:B104)
+async function logNK(area, content, reason, file) {
+  try {
+    const r = await read({ b: [SH.NK, 'B5:B104'] });
+    const i = r.b.findIndex(v => v[0] === '' || v[0] == null);
+    if (i < 0) { msg('Nhật ký 14_NHAT_KY đã đầy 100 dòng – không ghi thêm được.', 'warn'); return; }
+    const row = 5 + i;
+    await write([[SH.NK, `B${row}:G${row}`, [[nowSerial(), S.user || '', area || '', content || '', reason || '', file || '']]]]);
+  } catch (e) { console.warn('logNK', e); }
+}
+async function loadState() {
+  const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'] });
+  S.locked = r.st[0][0] === 'ĐÃ CHỐT';
+  const b = $('lockBadge'); b.hidden = false;
+  b.className = 'chip ' + (S.locked ? 'err' : 'ok'); b.textContent = S.locked ? 'ĐÃ CHỐT' : 'Đang nhập';
+  b.title = r.a2[0][0];
+  S.company = r.ten[0][0];
+}
+function requireUser() {
+  if (S.user.trim()) return true;
+  msg('Nhập tên ở ô "Người thao tác" (ngay dưới thanh tiêu đề) trước khi ghi.', 'err');
+  $('user').focus(); return false;
+}
+function requireUnlocked() {
+  if (!S.locked) return true;
+  msg('Kết quả ĐÃ CHỐT (01_THONG_TIN!B45) – không được sửa dữ liệu. Muốn sửa: vào "Chốt & nhật ký" → Mở chốt.', 'err');
+  return false;
+}
+
+// ---------------- điều hướng ----------------
+const PAGES = {};
+const MENU = [
+  ['Chuẩn bị', ['home', 'setup', 'codong', 'ungvien']],
+  ['Ngày Đại hội', ['checkin', 'thamdu', 'phieu']],
+  ['Bầu cử', ['kiemphieu', 'ketqua']],
+  ['Kết thúc', ['kiemsoat', 'bienban', 'chot']]
+];
+function page(id, def) { PAGES[id] = def; }
+function buildMenu() {
+  $('menu').innerHTML = MENU.map(([g, ids]) => `<h4>${esc(g)}</h4>` +
+    ids.filter(id => PAGES[id]).map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('')).join('');
+  $('menu').querySelectorAll('a').forEach(a => a.onclick = () => { $('menu').hidden = true; show(a.dataset.p); });
+}
+async function show(id, arg) {
+  if (!PAGES[id]) id = 'home';
+  S.page = id; S.pageObj = PAGES[id];
+  $('ttl').textContent = PAGES[id].title;
+  buildMenu(); msg('');
+  const v = $('view'); v.innerHTML = '';
+  try { await loadState(); } catch (e) { fail(e); }
+  try { await PAGES[id].mount(v, arg); } catch (e) { fail(e); }
+  window.scrollTo(0, 0);
+}
+async function refresh(quiet) {
+  if (!S.pageObj) return;
+  try { await loadState(); if (S.pageObj.load) await S.pageObj.load(quiet); } catch (e) { if (!quiet) fail(e); }
+}
+let chgTimer = null;
+function onSheetChanged() { clearTimeout(chgTimer); chgTimer = setTimeout(() => refresh(true), 600); }
+
+// Tạo nhanh các phần tử
+function h(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+function selOpts(list, cur) {
+  const has = list.includes(cur);
+  return (has || cur === '' || cur == null ? '' : `<option selected>${esc(cur)}</option>`) +
+    list.map(o => `<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('');
+}
+
+// ---------------- khởi động ----------------
+Office.onReady(async () => {
+  try { S.user = localStorage.getItem('dhd_user') || ''; } catch (e) { }
+  $('user').value = S.user;
+  $('user').oninput = () => { S.user = $('user').value; try { localStorage.setItem('dhd_user', S.user); } catch (e) { } };
+  $('menuBtn').onclick = () => { $('menu').hidden = !$('menu').hidden; };
+  $('reloadBtn').onclick = () => refresh(false).then(() => msg('Đã tải lại dữ liệu.', 'info'));
+  try {
+    await Excel.run(async ctx => {
+      for (const s of WATCH) { try { ctx.workbook.worksheets.getItem(s).onChanged.add(onSheetChanged); } catch (e) { } }
+      await ctx.sync();
+    });
+  } catch (e) { console.warn('Không gắn được sự kiện thay đổi sheet', e); }
+  S.ready = true;
+  const p = new URLSearchParams(location.search).get('p');
+  show(p || 'home');
+});
