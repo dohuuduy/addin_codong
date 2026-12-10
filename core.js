@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.5.0';
+const APP_VER = '1.6.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -120,6 +120,8 @@ async function loadState() {
   const ky = typeof KY === 'function' ? KY() : null, kh = typeof KHOA === 'function' ? KHOA() : null;
   b.className = 'chip ' + (S.locked ? 'err' : 'ok');
   b.textContent = (ky && ky.ma ? 'Kỳ ' + ky.ma + ' · ' : '') + (S.locked ? 'ĐÃ CHỐT' : 'Đang nhập') + (kh && kh.on ? ' 🔒' : '');
+  const bl = typeof sget === 'function' ? sget('dhd_banluu') : null;
+  if (bl) { b.className = 'chip warn'; b.textContent = '💾 BẢN LƯU ' + (bl.ky || '') + (bl.phienBan ? ' v' + bl.phienBan : ''); }
   b.title = r.a2[0][0];
   S.company = r.ten[0][0];
 }
