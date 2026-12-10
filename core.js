@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.3.0';
+const APP_VER = '1.4.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -9,7 +9,8 @@ const SH = {
   CD: '02_CO_DONG', CI: '02B_CHECKIN', BC: '02C_BC_THAM_DU', UV: '03_UNG_VIEN',
   DK: '04_DANG_KY', KPH: '05_KP_HDQT', KPB: '06_KP_BKS', KQH: '07_KQ_HDQT', KQB: '08_KQ_BKS',
   BL: '09_BAU_LAI', BLH: '09A_KP_BL_HDQT', BLB: '09B_KP_BL_BKS', KS: '13_KIEM_SOAT',
-  BBH: '10_BB_HDQT', BBB: '11_BB_BKS', CB: '12_CONG_BO', NK: '14_NHAT_KY'
+  BBH: '10_BB_HDQT', BBB: '11_BB_BKS', CB: '12_CONG_BO', NK: '14_NHAT_KY',
+  TTR: '15_TO_TRINH', KBQ: '16_KP_TO_TRINH'   // do add-in tạo khi dùng chức năng biểu quyết tờ trình
 };
 // Sheet có ô nhập liệu – khi thay đổi thì tải lại màn hình đang mở
 const WATCH = [SH.TT, SH.CD, SH.CI, SH.BC, SH.UV, SH.KPH, SH.KPB, SH.BL, SH.BLH, SH.BLB, SH.NK];
@@ -47,9 +48,9 @@ function colIndex(l) { let n = 0; for (const c of l.toUpperCase()) n = n * 26 + 
 function cls(t) {
   const s = String(t || '').toUpperCase();
   if (!s) return 'gray';
-  if (/^(LỖI|KHÔNG HỢP LỆ|KHÔNG TRÚNG|KHÔNG ĐỦ|CÓ LỖI)/.test(s)) return 'err';
-  if (/^(CẢNH BÁO|CHỜ|BẰNG PHIẾU|DƯỚI NGƯỠNG|CẦN|CÓ PHIẾU CHỜ)/.test(s)) return 'warn';
-  if (/^(HỢP LỆ|TRÚNG CỬ|OK|ĐỦ|ĐÃ)/.test(s)) return 'ok';
+  if (/^(LỖI|KHÔNG HỢP LỆ|KHÔNG TRÚNG|KHÔNG ĐỦ|CÓ LỖI|KHÔNG THÔNG QUA)/.test(s)) return 'err';
+  if (/^(CẢNH BÁO|CHỜ|BẰNG PHIẾU|DƯỚI NGƯỠNG|CẦN|CÓ PHIẾU CHỜ|TẠM TÍNH|CHƯA ĐẶT)/.test(s)) return 'warn';
+  if (/^(HỢP LỆ|TRÚNG CỬ|OK|ĐỦ|ĐÃ|THÔNG QUA)/.test(s)) return 'ok';
   return 'gray';
 }
 const chip = t => t === '' || t == null ? '' : `<span class="chip ${cls(t)}">${esc(t)}</span>`;
@@ -139,6 +140,7 @@ const MENU = [
   ['Chuẩn bị', ['home', 'setup', 'codong', 'ungvien']],
   ['Ngày Đại hội', ['checkin', 'thamdu', 'phieu']],
   ['Bầu cử', ['kiemphieu', 'ketqua']],
+  ['Biểu quyết tờ trình', ['totrinh', 'kpbq']],
   ['Kết thúc', ['kiemsoat', 'bienban', 'word', 'chot', 'ky']]
 ];
 function page(id, def) { PAGES[id] = def; }

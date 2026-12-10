@@ -3,7 +3,15 @@
 
 // Sheet được khóa bằng mật khẩu khi chốt (00_HUONG_DAN không bảo vệ nên bỏ qua)
 const LOCK_SHEETS = [SH.DB, SH.DL, SH.TT, SH.CD, SH.CI, SH.BC, SH.UV, SH.DK, SH.KPH, SH.KPB, SH.KQH, SH.KQB,
-  SH.BL, SH.BLH, SH.BLB, SH.KS, SH.BBH, SH.BBB, SH.CB, SH.NK];
+  SH.BL, SH.BLH, SH.BLB, SH.KS, SH.BBH, SH.BBB, SH.CB, SH.NK, SH.TTR, SH.KBQ];
+// chỉ những sheet thật sự có trong file (15/16 chỉ có khi đã dùng biểu quyết tờ trình)
+async function lockSheets() {
+  return Excel.run(async ctx => {
+    const o = LOCK_SHEETS.map(n => ctx.workbook.worksheets.getItemOrNullObject(n));
+    o.forEach(x => x.load('name')); await ctx.sync();
+    return LOCK_SHEETS.filter((n, i) => !o[i].isNullObject);
+  });
+}
 
 // ---------- Office settings (đi theo file .xlsx) ----------
 const sget = k => { try { return Office.context.document.settings.get(k); } catch (e) { return null; } };
@@ -71,12 +79,15 @@ async function scanUnlocked(names) {
 // ---------- khóa / mở khóa ----------
 async function hardLock(pw) {
   if (!pw) throw new Error('Chưa có mật khẩu khóa.');
+  const names = await lockSheets();
   let info = KHOA();
-  if (!info || !info.map) { const s = await scanUnlocked(LOCK_SHEETS); info = { map: s.map, opts: s.opts }; }
+  // quét lại nếu chưa có bản đồ hoặc file có thêm sheet mới (VD 15/16 tờ trình)
+  if (!info || !info.map || names.some(n => !(n in info.map))) { const s = await scanUnlocked(names); info = { map: s.map, opts: s.opts }; }
+  info.sheets = names;
   // ghi bản đồ ô nhập trước – nếu khóa giữa chừng bị lỗi vẫn mở lại được
   await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
   await Excel.run(async ctx => {
-    for (const n of LOCK_SHEETS) {
+    for (const n of names) {
       const ws = ctx.workbook.worksheets.getItem(n);
       ws.protection.unprotect();
       (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
@@ -97,15 +108,16 @@ async function hardUnlock(pw, beforeProtect) {
   try {
     await Excel.run(async ctx => { ctx.workbook.worksheets.getItem(SH.TT).protection.unprotect(pw || ''); await ctx.sync(); });
   } catch (e) { throw new Error('Sai mật khẩu khóa kỳ.'); }
+  const names = info.sheets || LOCK_SHEETS.filter(n => n in info.map);
   await Excel.run(async ctx => {
-    for (const n of LOCK_SHEETS) {
+    for (const n of names) {
       const ws = ctx.workbook.worksheets.getItem(n);
       ws.protection.unprotect(pw);
       (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
     }
     await ctx.sync();
     if (beforeProtect) { await beforeProtect(ctx); await ctx.sync(); }
-    for (const n of LOCK_SHEETS) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
+    for (const n of names) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
     await ctx.sync();
   });
   await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
@@ -116,8 +128,13 @@ async function tomTatKy() {
   const r = await read({ tt: [SH.TT, 'B4:B18'], h: [SH.KQH, 'A6:K25'], b: [SH.KQB, 'A6:K25'] });
   const T = k => r.tt[k - 4][0];
   const tc = rows => rows.filter(v => v[2] !== '' && /^TRÚNG CỬ/i.test(String(v[9]))).sort((a, b) => num(a[6]) - num(b[6])).map(v => v[2]);
+  let toTrinh = [];
+  try {
+    const ex = await sheetsExist([SH.TTR]);
+    if (ex[SH.TTR]) toTrinh = (await read({ t: [SH.TTR, 'A6:R35'] })).t.filter(v => v[1] !== '').map(v => ({ so: v[0], nd: v[1], dy: v[8], kq: v[17] }));
+  } catch (e) { }
   return {
     congTy: T(4), ngayDH: T(5), diaDiem: T(17), nhiemKy: T(18),
-    cpDuHop: T(11), tyLe: T(12), soCD: T(13), trungCuHDQT: tc(r.h), trungCuBKS: tc(r.b)
+    cpDuHop: T(11), tyLe: T(12), soCD: T(13), trungCuHDQT: tc(r.h), trungCuBKS: tc(r.b), toTrinh
   };
 }
