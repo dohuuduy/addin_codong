@@ -36,7 +36,7 @@ page('kiemphieu', {
       <div id="kpList"></div>
       <h3>Kết thúc nhập phiếu</h3>
       <div class="card" id="kpEnd"></div>`;
-    $('kpM').querySelectorAll('button').forEach(b => b.onclick = () => { this.mode = b.dataset.m; this.resetForm(); this.load(); });
+    $('kpM').querySelectorAll('button').forEach(b => b.onclick = () => { this.mode = b.dataset.m; this.resetForm(); this.load(); syncSheet(); });
     $('kpNo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); this.lookup(); } };
     $('kpFind').onclick = () => this.lookup();
     $('kpWay').querySelectorAll('button').forEach(b => b.onclick = () => this.setWay(b.dataset.w));

@@ -10,7 +10,7 @@ page('ketqua', {
       <h3>Thông số kiểm phiếu</h3><div id="kqPar"></div>
       <h3>Bầu lại</h3><div id="kqBl"></div>
       <div class="row" style="margin-top:8px"><button class="btn" id="kqGo">Mở sheet kết quả</button></div>`;
-    $('kqG').querySelectorAll('button').forEach(b => b.onclick = () => { this.g = b.dataset.g; this.load(); });
+    $('kqG').querySelectorAll('button').forEach(b => b.onclick = () => { this.g = b.dataset.g; this.load(); syncSheet(); });
     $('kqGo').onclick = () => go(this.g === 'hdqt' ? SH.KQH : SH.KQB, 'A1');
     await this.load();
   },
