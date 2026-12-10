@@ -20,6 +20,7 @@ function loadWordLibs() {
 const b64ToBuf = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
 const bufToB64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(s); };
 function saveBlob(blob, name) {
+  if (WIN) return blob.arrayBuffer().then(b => brCall({ op: 'download', name, type: blob.type, b64: bufToB64(b) }));   // tải qua taskpane
   if (window.navigator && navigator.msSaveOrOpenBlob) return navigator.msSaveOrOpenBlob(blob, name);
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click();
