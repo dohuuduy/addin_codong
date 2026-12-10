@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.7.0';
+const APP_VER = '1.7.1';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -25,8 +25,57 @@ const norm = t => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g
   .replace(/đ/gi, 'd').toLowerCase().trim();
 const isNum = v => typeof v === 'number' && !isNaN(v);
 const num = v => isNum(v) ? v : (v === '' || v == null ? 0 : (Number(v) || 0));
-const fmtN = (v, d = 2) => (v === '' || v == null || (typeof v !== 'number' && isNaN(Number(v)))) ? (v == null ? '' : String(v))
-  : Number(v).toLocaleString('vi-VN', { maximumFractionDigits: d });
+// Số kiểu Việt Nam: 1.234.567,89 (tự làm, không phụ thuộc ngôn ngữ của máy/Excel)
+function vnFmt(v, d = 0) {
+  const n = Number(v), neg = n < 0;
+  let [i, f = ''] = (d > 0 ? Math.abs(n).toFixed(d).replace(/\.?0+$/, '') : String(Math.round(Math.abs(n)))).split('.');
+  return (neg ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f ? ',' + f : '');
+}
+const fmtN = (v, d = 2) => (v === '' || v == null || (typeof v !== 'number' && isNaN(Number(v)))) ? (v == null ? '' : String(v)) : vnFmt(v, d);
+
+// ---- Ô nhập số: hiển thị 1.234.567,5 khi gõ; code đọc .value vẫn nhận "1234567.5" ----
+const NV = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+const VN_RX = /^\s*-?[\d.\s]*(,\d*)?\s*$/;
+function vnLive(s, d) {
+  const neg = /^\s*-/.test(s), t = s.replace(/[^\d,]/g, ''), k = t.indexOf(',');
+  let i = (k < 0 ? t : t.slice(0, k)).replace(/^0+(?=\d)/, '');
+  const f = k < 0 || !d ? null : t.slice(k + 1).replace(/,/g, '').slice(0, d);
+  return (neg ? '-' : '') + i.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (f == null ? '' : ',' + f);
+}
+function vnInput(el) {
+  el.dataset.vnok = 1;
+  const st = el.getAttribute('step') || '';
+  const d = el.dataset.vn ? +el.dataset.vn : (st.includes('.') ? st.split('.')[1].length : 0);
+  const raw = NV.get.call(el);
+  if (el.type === 'number') { el.type = 'text'; el.inputMode = d ? 'decimal' : 'numeric'; }
+  el.classList.add('numvn');
+  Object.defineProperty(el, 'value', {
+    configurable: true,
+    get() { const s = NV.get.call(el); return VN_RX.test(s) ? s.replace(/[.\s]/g, '').replace(',', '.').replace(/\.$/, '') : s; },
+    set(v) {
+      if (v === '' || v == null) return NV.set.call(el, '');
+      const ok = typeof v === 'number' || /^\s*-?\d+(\.\d+)?\s*$/.test(String(v));
+      NV.set.call(el, ok ? vnFmt(v, d) : String(v));
+    }
+  });
+  if (raw !== '' && !el.dataset.vn && !isNaN(Number(raw))) el.value = Number(raw);
+  el.addEventListener('keydown', e => {            // phím "." trên bàn phím số → dấu thập phân ","
+    if (d && (e.key === '.' || e.key === 'Decimal') && !NV.get.call(el).includes(',')) {
+      e.preventDefault(); el.setRangeText(',', el.selectionStart, el.selectionEnd, 'end'); el.dispatchEvent(new Event('input'));
+    }
+  });
+  el.addEventListener('input', () => {
+    const s = NV.get.call(el); if (!/^[-\d.,\s]*$/.test(s)) return;   // ô cho phép chữ (vd "x") thì để nguyên
+    const keep = d ? /[\d,-]/ : /[\d-]/, pos = el.selectionStart;
+    let k = 0; for (let j = 0; j < pos; j++) if (keep.test(s[j])) k++;
+    const t = vnLive(s, d); if (t === s) return;
+    NV.set.call(el, t);
+    let p = 0; for (let c = 0; p < t.length && c < k; p++) if (keep.test(t[p])) c++;
+    el.setSelectionRange(p, p);
+  });
+}
+function vnScan() { document.querySelectorAll('input[type=number]:not([data-vnok]):not([data-novn]), input[data-vn]:not([data-vnok])').forEach(vnInput); }
+new MutationObserver(vnScan).observe(document.documentElement, { childList: true, subtree: true });
 const fmtP = (v, d = 2) => (v === '' || v == null || isNaN(Number(v))) ? '' : (Number(v) * 100).toFixed(d).replace('.', ',') + '%';
 const pad2 = n => String(n).padStart(2, '0');
 const pad4 = n => String(n).padStart(4, '0');

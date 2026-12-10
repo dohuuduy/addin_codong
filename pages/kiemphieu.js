@@ -154,7 +154,7 @@ page('kiemphieu', {
       const v = this.vals[c.i];
       return `<div class="cand"><div class="nm">${esc(c.name)} <small>${esc(c.code)}</small></div>` +
         (w === 'x' ? `<button class="mk ${v !== '' ? 'on' : ''}" data-i="${c.i}">${v !== '' ? '✔ x' : '—'}</button>`
-          : `<input data-i="${c.i}" inputmode="numeric" value="${v === '' ? '' : esc(isNum(v) ? fmtN(v) : v)}" placeholder="0">`) + '</div>';
+          : `<input data-i="${c.i}" data-vn="0" inputmode="numeric" value="${v === '' ? '' : esc(isNum(v) ? fmtN(v) : v)}" placeholder="0">`) + '</div>';
     }).join('') || '<div class="banner err">Chưa có ứng viên cho cuộc bầu này.</div>';
     if (w === 'x') C.querySelectorAll('.mk').forEach(b => b.onclick = () => { const i = +b.dataset.i; this.vals[i] = this.vals[i] === '' ? 'x' : ''; b.classList.toggle('on'); b.textContent = this.vals[i] ? '✔ x' : '—'; this.renderSum(); });
     else {

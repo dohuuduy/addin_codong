@@ -78,6 +78,7 @@ table.t tr.click:hover td { background: #FFF2CC; }
 input[type=text], input[type=number], input[type=date], input[type=datetime-local], input:not([type]), select, textarea {
   width: 100%; padding: 6px; border: 1px solid #aaa; border-radius: 3px; background: #FFFDE7; }
 input[readonly] { background: #F2F2F2; }
+input.numvn { text-align: right; font-variant-numeric: tabular-nums; }
 input:disabled, select:disabled, textarea:disabled { background: #F2F2F2; color: #777; }
 .field.changed input, .field.changed select { border: 2px solid #C55A11; }
 .btn { padding: 7px 10px; border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 3px; cursor: pointer; }

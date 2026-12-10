@@ -7,7 +7,7 @@ page('kpbq', {
   async mount(el) {
     el.innerHTML = `<div id="bqTop"></div>
       <div class="card">
-        <div class="row"><div class="field" style="flex:1;margin:0"><label>Số phiếu biểu quyết (BQ-…)</label><input id="bqNo" type="number" min="1" step="1" placeholder="VD: 2 → BQ-0002"></div>
+        <div class="row"><div class="field" style="flex:1;margin:0"><label>Số phiếu biểu quyết (BQ-…)</label><input id="bqNo" data-novn type="number" min="1" step="1" placeholder="VD: 2 → BQ-0002"></div>
           <button class="btn blue" id="bqFind" style="align-self:flex-end">Tìm</button></div>
         <div id="bqCur"></div>
       </div>
