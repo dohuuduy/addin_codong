@@ -124,6 +124,44 @@ async function hardUnlock(pw, beforeProtect) {
 }
 
 // ---------- tóm tắt kỳ (lưu vào lịch sử) ----------
+// ---------- bản sao file ----------
+// Toàn bộ file .xlsx hiện tại (trạng thái đang mở) dạng Uint8Array
+function getFileBytes() {
+  return new Promise((res, rej) => {
+    Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 4194304 }, r => {
+      if (r.status !== Office.AsyncResultStatus.Succeeded) return rej(r.error);
+      const f = r.value, parts = [];
+      const next = i => f.getSliceAsync(i, s => {
+        if (s.status !== Office.AsyncResultStatus.Succeeded) { f.closeAsync(); return rej(s.error); }
+        parts.push(s.value.data);
+        if (i + 1 < f.sliceCount) return next(i + 1);
+        f.closeAsync();
+        const n = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(n); let o = 0;
+        parts.forEach(p => { out.set(p, o); o += p.length; });
+        res(out);
+      });
+      next(0);
+    });
+  });
+}
+const tsName = (d = new Date()) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+const kyName = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_|_$/g, '');
+// Tên bản sao: DHCD_<mã kỳ>_v<phiên bản>_<NHÃN>_<yyyymmdd_hhmm>.xlsx
+function tenBanSao(ma, ver, nhan) { return `DHCD_${kyName(ma) || 'KY'}_v${ver}_${nhan}_${tsName()}.xlsx`; }
+
+/* Tải bản sao file về máy (thư mục Downloads). Bản sao mang dấu "bản lưu" trong settings
+   để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó. */
+async function taiBanSao(name, info) {
+  const k = KY() || {};
+  await sset({ dhd_banluu: Object.assign({ ten: name, luc: nowSerial(), ky: k.ma || '', goc: fileName(docUrl()) }, info || {}) });
+  let bytes;
+  try { bytes = await getFileBytes(); } finally { await sset({ dhd_banluu: null }); }
+  saveBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+  const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: S.user || '', size: bytes.length }]).slice(-50);
+  await sset({ dhd_ky: Object.assign({}, KY() || {}, { banSao: ds }) });
+  return bytes.length;
+}
+
 async function tomTatKy() {
   const r = await read({ tt: [SH.TT, 'B4:B18'], h: [SH.KQH, 'A6:K25'], b: [SH.KQB, 'A6:K25'] });
   const T = k => r.tt[k - 4][0];
