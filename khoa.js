@@ -1,0 +1,123 @@
+/* Khóa cứng dữ liệu kỳ đã chốt + thông tin kỳ đại hội (lưu trong file qua Office settings) */
+'use strict';
+
+// Sheet được khóa bằng mật khẩu khi chốt (00_HUONG_DAN không bảo vệ nên bỏ qua)
+const LOCK_SHEETS = [SH.DB, SH.DL, SH.TT, SH.CD, SH.CI, SH.BC, SH.UV, SH.DK, SH.KPH, SH.KPB, SH.KQH, SH.KQB,
+  SH.BL, SH.BLH, SH.BLB, SH.KS, SH.BBH, SH.BBB, SH.CB, SH.NK];
+
+// ---------- Office settings (đi theo file .xlsx) ----------
+const sget = k => { try { return Office.context.document.settings.get(k); } catch (e) { return null; } };
+function sset(obj) { // {key: value|null}
+  return new Promise((res, rej) => {
+    try {
+      const st = Office.context.document.settings;
+      for (const k in obj) obj[k] == null ? st.remove(k) : st.set(k, obj[k]);
+      st.saveAsync(r => r.status === Office.AsyncResultStatus.Succeeded ? res() : rej(r.error));
+    } catch (e) { rej(e); }
+  });
+}
+const KY = () => sget('dhd_ky') || null;          // kỳ hiện tại + lịch sử
+const KHOA = () => sget('dhd_khoa') || null;      // trạng thái khóa cứng
+const docUrl = () => { try { return Office.context.document.url || ''; } catch (e) { return ''; } };
+const fileName = u => String(u || '').split(/[\\/]/).pop();
+
+// ---------- dò ô không khóa (ô nhập liệu) ----------
+function parseAddr(a) { // "'05_KP_HDQT'!B6:AM305" → {c1,r1}
+  const m = /!?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(a.split('!').pop());
+  return { c1: colIndex(m[1]), r1: +m[2] };
+}
+// ma trận locked (true/false) → danh sách vùng A1 gộp theo cột rồi theo dòng
+function runsToRanges(props, c0, r0) {
+  const out = [], open = {};
+  const close = k => { const b = open[k]; out.push(b.r1 === b.r2 && b.c1 === b.c2 ? `${colLetter(b.c1)}${b.r1}` : `${colLetter(b.c1)}${b.r1}:${colLetter(b.c2)}${b.r2}`); delete open[k]; };
+  props.forEach((row, i) => {
+    const r = r0 + i, seen = {};
+    let s = -1;
+    for (let j = 0; j <= row.length; j++) {
+      const un = j < row.length && row[j].format && row[j].format.protection && row[j].format.protection.locked === false;
+      if (un && s < 0) s = j;
+      if (!un && s >= 0) {
+        const k = `${c0 + s}-${c0 + j - 1}`; seen[k] = 1;
+        if (open[k] && open[k].r2 === r - 1) open[k].r2 = r; else { if (open[k]) close(k); open[k] = { c1: c0 + s, c2: c0 + j - 1, r1: r, r2: r }; }
+        s = -1;
+      }
+    }
+    for (const k in open) if (!seen[k]) close(k);
+  });
+  for (const k in open) close(k);
+  return out;
+}
+async function scanUnlocked(names) {
+  if (!Office.context.requirements.isSetSupported('ExcelApi', '1.9')) throw new Error('Excel này quá cũ (cần ExcelApi 1.9 – Microsoft 365 / Excel 2021 trở lên) để khóa cứng dữ liệu.');
+  return Excel.run(async ctx => {
+    const L = names.map(n => {
+      const ws = ctx.workbook.worksheets.getItem(n), ur = ws.getUsedRange(false); // gồm cả ô trống có định dạng (ô nhập nền vàng)
+      ur.load('address'); ws.protection.load('protected,options');
+      return { n, ws, ur };
+    });
+    await ctx.sync();
+    L.forEach(x => x.cp = x.ur.getCellProperties({ format: { protection: { locked: true } } }));
+    await ctx.sync();
+    const map = {}, opts = {};
+    L.forEach(x => {
+      const p = parseAddr(x.ur.address);
+      map[x.n] = runsToRanges(x.cp.value, p.c1, p.r1);
+      opts[x.n] = x.ws.protection.protected ? JSON.parse(JSON.stringify(x.ws.protection.options)) : null;
+    });
+    return { map, opts };
+  });
+}
+
+// ---------- khóa / mở khóa ----------
+async function hardLock(pw) {
+  if (!pw) throw new Error('Chưa có mật khẩu khóa.');
+  let info = KHOA();
+  if (!info || !info.map) { const s = await scanUnlocked(LOCK_SHEETS); info = { map: s.map, opts: s.opts }; }
+  // ghi bản đồ ô nhập trước – nếu khóa giữa chừng bị lỗi vẫn mở lại được
+  await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
+  await Excel.run(async ctx => {
+    for (const n of LOCK_SHEETS) {
+      const ws = ctx.workbook.worksheets.getItem(n);
+      ws.protection.unprotect();
+      (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
+      ws.protection.protect(info.opts[n] || {}, pw);
+    }
+    await ctx.sync();
+  });
+  await sset({ dhd_khoa: Object.assign({}, info, { on: true, luc: nowSerial(), boi: S.user }) });
+}
+// beforeProtect(ctx) chạy khi các sheet đang mở bảo vệ (để xóa / ghi dữ liệu)
+async function hardUnlock(pw, beforeProtect) {
+  const info = KHOA();
+  if (!info || !info.on) { // chưa khóa cứng → chỉ chạy thao tác
+    if (beforeProtect) await Excel.run(async ctx => { await beforeProtect(ctx); await ctx.sync(); });
+    return;
+  }
+  // thử mật khẩu trên 1 sheet trước
+  try {
+    await Excel.run(async ctx => { ctx.workbook.worksheets.getItem(SH.TT).protection.unprotect(pw || ''); await ctx.sync(); });
+  } catch (e) { throw new Error('Sai mật khẩu khóa kỳ.'); }
+  await Excel.run(async ctx => {
+    for (const n of LOCK_SHEETS) {
+      const ws = ctx.workbook.worksheets.getItem(n);
+      ws.protection.unprotect(pw);
+      (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
+    }
+    await ctx.sync();
+    if (beforeProtect) { await beforeProtect(ctx); await ctx.sync(); }
+    for (const n of LOCK_SHEETS) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
+    await ctx.sync();
+  });
+  await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
+}
+
+// ---------- tóm tắt kỳ (lưu vào lịch sử) ----------
+async function tomTatKy() {
+  const r = await read({ tt: [SH.TT, 'B4:B18'], h: [SH.KQH, 'A6:K25'], b: [SH.KQB, 'A6:K25'] });
+  const T = k => r.tt[k - 4][0];
+  const tc = rows => rows.filter(v => v[2] !== '' && /^TRÚNG CỬ/i.test(String(v[9]))).sort((a, b) => num(a[6]) - num(b[6])).map(v => v[2]);
+  return {
+    congTy: T(4), ngayDH: T(5), diaDiem: T(17), nhiemKy: T(18),
+    cpDuHop: T(11), tyLe: T(12), soCD: T(13), trungCuHDQT: tc(r.h), trungCuBKS: tc(r.b)
+  };
+}

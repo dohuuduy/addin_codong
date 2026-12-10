@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.2.0';
+const APP_VER = '1.3.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -116,7 +116,9 @@ async function loadState() {
   const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'] });
   S.locked = r.st[0][0] === 'ĐÃ CHỐT';
   const b = $('lockBadge'); b.hidden = false;
-  b.className = 'chip ' + (S.locked ? 'err' : 'ok'); b.textContent = S.locked ? 'ĐÃ CHỐT' : 'Đang nhập';
+  const ky = typeof KY === 'function' ? KY() : null, kh = typeof KHOA === 'function' ? KHOA() : null;
+  b.className = 'chip ' + (S.locked ? 'err' : 'ok');
+  b.textContent = (ky && ky.ma ? 'Kỳ ' + ky.ma + ' · ' : '') + (S.locked ? 'ĐÃ CHỐT' : 'Đang nhập') + (kh && kh.on ? ' 🔒' : '');
   b.title = r.a2[0][0];
   S.company = r.ten[0][0];
 }
@@ -137,7 +139,7 @@ const MENU = [
   ['Chuẩn bị', ['home', 'setup', 'codong', 'ungvien']],
   ['Ngày Đại hội', ['checkin', 'thamdu', 'phieu']],
   ['Bầu cử', ['kiemphieu', 'ketqua']],
-  ['Kết thúc', ['kiemsoat', 'bienban', 'chot']]
+  ['Kết thúc', ['kiemsoat', 'bienban', 'word', 'chot', 'ky']]
 ];
 function page(id, def) { PAGES[id] = def; }
 function buildMenu() {
