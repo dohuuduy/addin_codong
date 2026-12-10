@@ -5,7 +5,7 @@ page('checkin', {
   async mount(el) {
     el.innerHTML = `
       <div id="ciSum" class="card info">Đang tải…</div>
-      <input id="ciQ" class="search" placeholder="Tìm cổ đông: tên (không dấu được) / mã / STT…" autocomplete="off">
+      <input id="ciQ" class="search" placeholder="Tìm cổ đông: tên (không dấu được) / mã / số ĐKSH / SĐT / STT…" autocomplete="off">
       <div id="ciList"></div>
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
@@ -33,11 +33,13 @@ page('checkin', {
     setTimeout(() => $('ciQ').focus(), 0);
   },
   async load() {
-    const r = await read({ d: [SH.CI, 'A6:P620'], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
+    const r = await read({ d: [SH.CI, 'A6:P620'], x: [SH.CD, 'J5:M619'], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
     this.data = r.d.map((v, i) => ({
       row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], e: v[4], ht: v[5], g: v[6], cpTD: v[7],
-      rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], kt: v[15]
+      rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], kt: v[15],
+      dk: String(r.x[i] ? r.x[i][0] : ''), sdt: String(r.x[i] ? r.x[i][1] : ''), dc: r.x[i] ? r.x[i][2] : '', lk: r.x[i] && String(r.x[i][3]).trim() ? 'x' : ''
     })).filter(x => x.ma);
+    this.data.forEach(x => { x.key = norm(x.ten + ' ' + x.ma + ' ' + x.dk + ' ' + x.sdt); x.dg = [x.ma, x.dk, x.sdt].map(s => s.replace(/\D/g, '')).join(' '); });
     const m = {};
     this.data.filter(x => x.ht === HT3 && x.nmN).forEach(x => {
       const key = norm(x.idN || x.nmN);
@@ -55,21 +57,22 @@ page('checkin', {
   findCD(q, excludeRow) {
     const n = norm(q); if (!n) return [];
     if (/^\d{1,4}$/.test(n)) return this.data.filter(x => String(x.stt) === n && x.row !== excludeRow);
-    if (/^\d{5,}$/.test(n)) return this.data.filter(x => x.ma.startsWith(n) && x.row !== excludeRow).slice(0, 8);
-    return this.data.filter(x => x.row !== excludeRow && norm(x.ten + ' ' + x.ma).includes(n)).slice(0, 8);
+    const dq = n.replace(/[\s.\-]/g, '');
+    if (/^\d{5,}$/.test(dq)) return this.data.filter(x => x.dg.includes(dq) && x.row !== excludeRow).slice(0, 8);
+    return this.data.filter(x => x.row !== excludeRow && x.key.includes(n)).slice(0, 8);
   },
   renderList() {
     const q = $('ciQ').value;
     if (!q.trim()) { $('ciList').innerHTML = ''; return; }
     $('ciList').innerHTML = this.findCD(q).map(x => `<div class="item ${num(x.cpTD) > 0 ? 'done' : ''}" data-row="${x.row}">
-      ${esc(x.stt)}. ${esc(x.ten)}<small>${esc(x.ma)} · ${fmtN(x.cp, 0)} CP ${num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('')
+      ${esc(x.stt)}. ${esc(x.ten)}<small>${esc(x.ma)}${x.dk ? ' · ĐKSH ' + esc(x.dk) : ''}${x.sdt ? ' · ☎ ' + esc(x.sdt) : ''} · ${fmtN(x.cp, 0)} CP ${num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('')
       || '<i class="muted">Không tìm thấy</i>';
     $('ciList').querySelectorAll('.item').forEach(el => el.onclick = () => this.pick(+el.dataset.row));
   },
   pick(row, keep) {
     const cur = this.cur = this.data.find(x => x.row === row); if (!cur) return;
     $('ciCard').hidden = false;
-    $('ciInfo').innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b><br>Mã ${esc(cur.ma)} · ${fmtN(cur.cp, 0)} CP<br>
+    $('ciInfo').innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b><br>Mã ${esc(cur.ma)} · ${fmtN(cur.cp, 0)} CP ${cur.lk ? '<span class="chip ok">Đã lưu ký</span>' : '<span class="chip gray">Chưa lưu ký</span>'}<br>${cur.dk ? 'ĐKSH ' + esc(cur.dk) : ''}${cur.sdt ? ' · ☎ ' + esc(cur.sdt) : ''}${cur.dk || cur.sdt ? '<br>' : ''}${cur.dc ? '<small class="muted">' + esc(cur.dc) + '</small><br>' : ''}
       Trạng thái: ${esc(cur.ht || 'chưa check-in')} ${cur.nhan ? '→ ' + esc(cur.nhan) : ''}<br>${cur.kt ? chip(cur.kt) : ''}`;
     if (keep) return;
     $('ciList').innerHTML = '';

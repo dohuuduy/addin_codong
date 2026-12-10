@@ -78,6 +78,14 @@ table.t tr.click:hover td { background: #FFF2CC; }
 input[type=text], input[type=number], input[type=date], input[type=datetime-local], input:not([type]), select, textarea {
   width: 100%; padding: 6px; border: 1px solid #aaa; border-radius: 3px; background: #FFFDE7; }
 input[readonly] { background: #F2F2F2; }
+.scrollList { max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
+.scrollList .item:last-child { border-bottom: 0; }
+.cdi { position: relative; padding-right: 52px; }
+.cdi .lk { position: absolute; right: 6px; top: 6px; font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 2px; cursor: pointer; }
+.cdi .lk input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+label.chk { display: flex !important; align-items: center; gap: 6px; font-weight: 400 !important; padding: 6px 0; cursor: pointer; }
+label.chk input { width: 18px; height: 18px; }
+body.win .scrollList { max-height: 62vh; }
 input.numvn { text-align: right; font-variant-numeric: tabular-nums; }
 input:disabled, select:disabled, textarea:disabled { background: #F2F2F2; color: #777; }
 .field.changed input, .field.changed select { border: 2px solid #C55A11; }
