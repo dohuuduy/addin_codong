@@ -75,13 +75,10 @@ page('ky', {
 
   // Mở bản sao file hiện tại trong cửa sổ Excel mới
   async taoFile() {
-    if (!Office.context.requirements.isSetSupported('ExcelApi', '1.8')) return msg('Excel này không hỗ trợ tạo file tự động – dùng File → Save a Copy.', 'warn');
+    if (!apiOk('ExcelApi', '1.8')) return msg('Excel này không hỗ trợ tạo file tự động – dùng File → Save a Copy.', 'warn');
     try {
       msg('Đang tạo bản sao…', 'info');
-      const bytes = await getFileBytes();
-      let bin = ''; for (let j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 32768));
-      const b64 = btoa(bin);
-      await Excel.createWorkbook(b64);
+      await taoFileKyMoi();
       msg('Đã mở bản sao ở cửa sổ Excel mới. Sang cửa sổ đó → add-in → Kỳ đại hội → Khởi tạo kỳ mới → Lưu với tên mới.', 'ok');
     } catch (e) { fail(e); msg('Không tạo được bản sao tự động – dùng File → Save a Copy rồi mở bản sao.', 'warn'); }
   },
