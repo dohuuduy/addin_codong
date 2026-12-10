@@ -65,15 +65,16 @@ page('checkin', {
     const q = $('ciQ').value;
     if (!q.trim()) { $('ciList').innerHTML = ''; return; }
     $('ciList').innerHTML = this.findCD(q).map(x => `<div class="item ${num(x.cpTD) > 0 ? 'done' : ''}" data-row="${x.row}">
-      ${esc(x.stt)}. ${esc(x.ten)}<small>${esc(x.ma)}${x.dk ? ' · ĐKSH ' + esc(x.dk) : ''}${x.sdt ? ' · ☎ ' + esc(x.sdt) : ''} · ${fmtN(x.cp, 0)} CP ${num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('')
+      ${esc(x.stt)}. ${esc(x.ten)}<small>ĐKSH ${x.dk ? esc(x.dk) : '—'} · ${fmtN(x.cp, 0)} CP ${num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('')
       || '<i class="muted">Không tìm thấy</i>';
     $('ciList').querySelectorAll('.item').forEach(el => el.onclick = () => this.pick(+el.dataset.row));
   },
   pick(row, keep) {
     const cur = this.cur = this.data.find(x => x.row === row); if (!cur) return;
     $('ciCard').hidden = false;
-    $('ciInfo').innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b><br>Mã ${esc(cur.ma)} · ${fmtN(cur.cp, 0)} CP ${cur.lk ? '<span class="chip ok">Đã lưu ký</span>' : '<span class="chip gray">Chưa lưu ký</span>'}<br>${cur.dk ? 'ĐKSH ' + esc(cur.dk) : ''}${cur.sdt ? ' · ☎ ' + esc(cur.sdt) : ''}${cur.dk || cur.sdt ? '<br>' : ''}${cur.dc ? '<small class="muted">' + esc(cur.dc) + '</small><br>' : ''}
+    $('ciInfo').innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b> <a class="lnk" id="ciDet">Xem chi tiết</a><br>ĐKSH ${cur.dk ? esc(cur.dk) : '—'} · <b>${fmtN(cur.cp, 0)}</b> CP ${cur.lk ? '<span class="chip ok">Đã lưu ký</span>' : '<span class="chip gray">Chưa lưu ký</span>'}<br>
       Trạng thái: ${esc(cur.ht || 'chưa check-in')} ${cur.nhan ? '→ ' + esc(cur.nhan) : ''}<br>${cur.kt ? chip(cur.kt) : ''}`;
+    $('ciDet').onclick = () => showCD(cur.row - 1);          // 02B dòng r ↔ 02_CO_DONG dòng r-1
     if (keep) return;
     $('ciList').innerHTML = '';
     this.rcd = null; $('ciNm').value = ''; $('ciId').value = ''; $('ciCp').value = cur.g === '' ? '' : cur.g;

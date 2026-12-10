@@ -32,6 +32,42 @@ async function cdEnsureCols() {
   });
 }
 
+// ---- Form xem chi tiết cổ đông (chỉ xem; dùng chung cho Danh sách cổ đông và Check-in) ----
+function closeModal() { const m = $('cdModal'); if (m) m.remove(); document.removeEventListener('keydown', modalEsc); }
+function modalEsc(e) { if (e.key === 'Escape') closeModal(); }
+async function showCD(row, onEdit) {
+  try {
+    const r = await read({ c: [SH.CD, `A${row}:M${row}`], k: [SH.CI, `A${row + 1}:P${row + 1}`] });
+    const v = r.c[0], k = r.k[0], lk = lkVal(v[12]);
+    const kv = (a, b) => b === '' || b == null ? '' : `<div>${a}</div><div>${b}</div>`;
+    const ht = k[5] ? esc(k[5]) + (k[11] ? ' → ' + esc(k[11]) : '') : '<span class="muted">Chưa check-in</span>';
+    const chk = [v[5], v[7]].filter(x => x && x !== 'OK').map(chip).join(' ');
+    closeModal();
+    document.body.insertAdjacentHTML('beforeend', `<div id="cdModal" class="modal"><div class="box">
+      <div class="mhd"><b>${esc(v[0])}. ${esc(v[2])}</b><button class="mx" id="cdMx" title="Đóng (Esc)">✕</button></div>
+      <div class="kv dt">
+        ${kv('Mã cổ đông', esc(v[1]))}
+        ${kv('Số ĐKSH (CCCD / ID / Passport)', esc(v[9]) || '<span class="muted">—</span>')}
+        ${kv('Số điện thoại', esc(v[10]) || '<span class="muted">—</span>')}
+        ${kv('Địa chỉ', esc(v[11]) || '<span class="muted">—</span>')}
+        ${kv('Lưu ký', lk ? '<span class="chip ok">Đã lưu ký</span>' : '<span class="chip gray">Chưa lưu ký</span>')}
+        ${kv('CP có quyền biểu quyết', '<b>' + fmtN(v[3], 0) + '</b>')}
+        ${kv('CP dự họp / được đại diện', num(v[4]) > 0 ? '<b>' + fmtN(v[4], 0) + '</b>' : '<span class="muted">0</span>')}
+        ${kv('Hình thức tham dự', ht)}
+        ${kv('Thứ tự tham dự', esc(v[8]))}
+        ${kv('Kiểm tra dữ liệu', chk || '<span class="chip ok">OK</span>')}
+        ${kv('Ghi chú', esc(v[6]))}
+      </div>
+      <div class="row" style="margin-top:10px">${onEdit ? '<button class="btn blue" id="cdMe">Sửa thông tin</button>' : ''}<button class="btn auto" id="cdMg">Xem trong sheet</button><button class="btn auto" id="cdMc">Đóng</button></div>
+    </div></div>`);
+    $('cdMx').onclick = $('cdMc').onclick = closeModal;
+    $('cdModal').onclick = e => { if (e.target.id === 'cdModal') closeModal(); };
+    $('cdMg').onclick = () => { closeModal(); go(SH.CD, `A${row}:M${row}`); };
+    if (onEdit) $('cdMe').onclick = () => { closeModal(); onEdit(row); };
+    document.addEventListener('keydown', modalEsc);
+  } catch (e) { fail(e); }
+}
+
 page('codong', {
   title: 'Danh sách cổ đông',
   async mount(el) {
@@ -99,13 +135,13 @@ page('codong', {
     if (this.filter === 'lk') L = L.filter(x => x.lk);
     if (this.filter === 'nlk') L = L.filter(x => !x.lk);
     if (this.filter === 'err') L = L.filter(x => String(x.kt).startsWith('LỖI') || (x.kt2 && x.kt2 !== 'OK'));
-    $('cdCount').textContent = `${L.length} / ${this.rows.length} cổ đông – cuộn để xem hết, bấm vào dòng để xem/sửa`;
+    $('cdCount').textContent = `${L.length} / ${this.rows.length} cổ đông – cuộn để xem hết, bấm vào dòng để xem chi tiết`;
+    // danh sách gọn: chỉ thông tin cần khi đại hội (ĐKSH, số CP, đã dự họp); chi tiết xem trong form riêng
     $('cdList').innerHTML = L.map(x => `<div class="item cdi ${num(x.td) > 0 ? 'done' : ''}" data-r="${x.row}">
       <label class="lk" title="Đã lưu ký"><input type="checkbox" data-lk="${x.row}" ${x.lk ? 'checked' : ''}> LK</label>
       ${esc(x.stt)}. ${esc(x.ten)}
-      <small>${esc(x.ma)}${x.dk ? ' · ĐKSH ' + esc(x.dk) : ''}${x.sdt ? ' · ☎ ' + esc(x.sdt) : ''} · ${fmtN(x.cp, 0)} CP${num(x.td) > 0 ? ' · dự họp ' + fmtN(x.td, 0) : ''} ${x.kt && x.kt !== 'OK' ? chip(x.kt) : ''} ${x.kt2 && x.kt2 !== 'OK' ? chip(x.kt2) : ''}</small>
-      ${x.dc ? `<small class="muted">${esc(x.dc)}</small>` : ''}</div>`).join('') || '<i class="muted pad">Không có dòng nào</i>';
-    $('cdList').querySelectorAll('.item').forEach(d => d.onclick = e => { if (!e.target.closest('.lk')) this.edit(+d.dataset.r); });
+      <small>ĐKSH ${x.dk ? esc(x.dk) : '<span class="muted">—</span>'} · <b>${fmtN(x.cp, 0)}</b> CP${num(x.td) > 0 ? ' · ✔ dự họp' : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('') || '<i class="muted pad">Không có dòng nào</i>';
+    $('cdList').querySelectorAll('.item').forEach(d => d.onclick = e => { if (!e.target.closest('.lk')) showCD(+d.dataset.r, r => this.edit(r)); });
     $('cdList').querySelectorAll('input[data-lk]').forEach(c => c.onchange = () => this.setLk(+c.dataset.lk, c.checked, c));
   },
   async setLk(row, on, box) {
