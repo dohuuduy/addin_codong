@@ -26,7 +26,11 @@ page('ky', {
       </div></div>`;
 
     let act = '';
-    if (!chot) {
+    const bl = sget('dhd_banluu');
+    if (bl) {
+      act = `<div class="banner warn">💾 Đây là <b>BẢN LƯU tự động</b> <b>${esc(bl.ten || '')}</b> – tạo lúc ${esc(fmtDT(bl.luc))}${bl.goc ? ' từ file ' + esc(bl.goc) : ''}.</div>
+        <div class="small">Chỉ dùng để lưu trữ / đối chiếu. Dữ liệu đã khóa bằng mật khẩu kỳ. Muốn sang kỳ mới, mở <b>file chính</b> rồi bấm "Tạo file kỳ mới".</div>`;
+    } else if (!chot) {
       act = `<div class="banner info small">Kỳ đang nhập liệu. Khi đại hội xong: vào <b>Chốt & nhật ký</b> để chốt và khóa dữ liệu kỳ này. Sau đó mới tạo được kỳ mới.</div>
         <button class="btn" id="kyGoChot">Đến Chốt & nhật ký ›</button>`;
     } else if (!banSao) {
@@ -74,24 +78,9 @@ page('ky', {
     if (!Office.context.requirements.isSetSupported('ExcelApi', '1.8')) return msg('Excel này không hỗ trợ tạo file tự động – dùng File → Save a Copy.', 'warn');
     try {
       msg('Đang tạo bản sao…', 'info');
-      const b64 = await new Promise((res, rej) => {
-        Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 4194304 }, r => {
-          if (r.status !== Office.AsyncResultStatus.Succeeded) return rej(r.error);
-          const f = r.value, parts = [];
-          const next = i => f.getSliceAsync(i, s => {
-            if (s.status !== Office.AsyncResultStatus.Succeeded) { f.closeAsync(); return rej(s.error); }
-            parts.push(s.value.data);
-            if (i + 1 < f.sliceCount) next(i + 1);
-            else {
-              f.closeAsync();
-              const bytes = [].concat(...parts.map(p => Array.from(p)));
-              let bin = ''; for (let j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.slice(j, j + 32768));
-              res(btoa(bin));
-            }
-          });
-          next(0);
-        });
-      });
+      const bytes = await getFileBytes();
+      let bin = ''; for (let j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 32768));
+      const b64 = btoa(bin);
       await Excel.createWorkbook(b64);
       msg('Đã mở bản sao ở cửa sổ Excel mới. Sang cửa sổ đó → add-in → Kỳ đại hội → Khởi tạo kỳ mới → Lưu với tên mới.', 'ok');
     } catch (e) { fail(e); msg('Không tạo được bản sao tự động – dùng File → Save a Copy rồi mở bản sao.', 'warn'); }
@@ -100,6 +89,7 @@ page('ky', {
   // Trong BẢN SAO: mở khóa, xóa dữ liệu nhập của kỳ cũ, đặt kỳ mới
   async khoiTao() {
     if (!requireUser()) return;
+    if (sget('dhd_banluu')) return msg('File này là BẢN LƯU tự động của kỳ đã chốt – chỉ để lưu trữ, không khởi tạo kỳ mới trên nó. Mở file chính rồi bấm "Tạo file kỳ mới".', 'err');
     const k = KY(), ma = $('kyMa').value.trim(), ten = $('kyTen').value.trim(), pw = $('kyPw').value;
     if (!ma) return msg('Nhập mã kỳ mới.', 'err');
     if (ma === String(k.ma)) return msg('Mã kỳ mới phải khác kỳ cũ.', 'err');
