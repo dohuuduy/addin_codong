@@ -8,8 +8,18 @@ page('chot', {
       <div class="field"><label>Đã lưu bản sao file trước khi chốt (B44)</label><select id="chSave"><option>Chưa</option><option>Đã lưu</option></select>
         <span class="hint">Excel: File → Save a Copy, đặt tên kèm ngày giờ (ví dụ DHD_2027-04-04_1130.xlsx).</span></div>
       <div class="field"><label>Tên file bản sao (ghi vào nhật ký)</label><input id="chFile"></div>
-      <div class="row"><button class="btn primary" id="chLock">CHỐT KẾT QUẢ</button><button class="btn danger auto" id="chUnlock">Mở chốt</button></div>
-      <div class="field" id="chWhyF" hidden><label>Lý do mở chốt (bắt buộc)</label><input id="chWhy"></div>
+      <div class="card" id="chLockF">
+        <div class="field"><label>Mã kỳ đại hội</label><input id="chKyMa" placeholder="VD: 2027"></div>
+        <div class="field"><label>Tên kỳ</label><input id="chKyTen" placeholder="VD: ĐHĐCĐ thường niên năm 2027"></div>
+        <div class="field"><label>Mật khẩu khóa dữ liệu (tối thiểu 4 ký tự)</label><input id="chPw" type="password" autocomplete="new-password"></div>
+        <div class="field"><label>Nhập lại mật khẩu</label><input id="chPw2" type="password" autocomplete="new-password"></div>
+        <div class="hint small">Khi chốt, mọi ô nhập liệu của các sheet bị <b>khóa bằng mật khẩu</b> – kể cả gõ trực tiếp trên sheet. Hãy ghi mật khẩu vào nơi an toàn: <b>mất mật khẩu thì không mở được</b>.</div>
+      </div>
+      <div class="row"><button class="btn primary" id="chLock">CHỐT KẾT QUẢ & KHÓA</button><button class="btn danger auto" id="chUnlock">Mở chốt</button></div>
+      <div class="card" id="chWhyF" hidden>
+        <div class="field"><label>Mật khẩu khóa kỳ</label><input id="chUpw" type="password" autocomplete="off"></div>
+        <div class="field"><label>Lý do mở chốt (bắt buộc)</label><input id="chWhy"></div>
+      </div>
       <h3>Nhật ký (14_NHAT_KY)</h3>
       <div class="card">
         <div class="field"><label>Sheet / vùng</label><input id="nkD"></div>
@@ -44,6 +54,15 @@ page('chot', {
     this.renderCond();
     $('chSave').onchange = () => this.renderCond();
     $('chLock').disabled = b45 === 'ĐÃ CHỐT'; $('chUnlock').disabled = b45 !== 'ĐÃ CHỐT';
+    $('chLockF').hidden = b45 === 'ĐÃ CHỐT';
+    const k = KY(), kh = KHOA();
+    if (!quiet) {
+      const ngay = (await read({ d: [SH.TT, 'B5'] })).d[0][0];
+      const nam = isNum(ngay) && ngay ? serialToDate(ngay).getUTCFullYear() : new Date().getFullYear();
+      $('chKyMa').value = (k && k.ma) || String(nam);
+      $('chKyTen').value = (k && k.ten) || `ĐHĐCĐ năm ${nam}`;
+    }
+    if (kh && kh.on) $('chSt').innerHTML += `<div class="banner err small">🔒 Dữ liệu đang KHÓA bằng mật khẩu${kh.boi ? ' – ' + esc(kh.boi) : ''}${kh.luc ? ' · ' + esc(fmtDT(kh.luc)) : ''}</div>`;
     const L = r.nk.map((v, i) => ({ row: 5 + i, v })).filter(x => x.v[1] !== '');
     this.nkFree = r.nk.findIndex(v => v[1] === '' || v[1] == null);
     $('nkList').innerHTML = `<div class="small muted">${L.length} / 100 dòng</div>` + L.slice().reverse().map(x =>
@@ -57,28 +76,42 @@ page('chot', {
     if (!requireUser()) return;
     const miss = this.cond.filter(c => !c[1]());
     if (miss.length) return msg('Chưa đủ điều kiện chốt:\n– ' + miss.map(c => c[0]).join('\n– '), 'err');
-    if (!confirm2($('chLock'), 'Bấm lại để CHỐT')) return;
+    const ma = $('chKyMa').value.trim(), ten = $('chKyTen').value.trim(), pw = $('chPw').value;
+    if (!ma) { $('chKyMa').focus(); return msg('Nhập mã kỳ đại hội.', 'err'); }
+    if (pw.length < 4) { $('chPw').focus(); return msg('Mật khẩu khóa tối thiểu 4 ký tự.', 'err'); }
+    if (pw !== $('chPw2').value) { $('chPw2').focus(); return msg('Hai lần nhập mật khẩu không khớp.', 'err'); }
+    if (!confirm2($('chLock'), 'Bấm lại để CHỐT & KHÓA')) return;
     try {
-      await write([[SH.TT, 'B44:B47', [['Đã lưu'], ['ĐÃ CHỐT'], [S.user], [nowSerial()]]]]);
-      await logNK('01_THONG_TIN!B45', 'CHỐT KẾT QUẢ BẦU CỬ', '', $('chFile').value);
-      await refresh(false); msg('Đã chốt kết quả. Ô nhập phiếu bị chặn.', 'ok');
+      msg('Đang chốt và khóa dữ liệu…', 'info');
+      const t = nowSerial();
+      await write([[SH.TT, 'B44:B47', [['Đã lưu'], ['ĐÃ CHỐT'], [S.user], [t]]]]);
+      await logNK('01_THONG_TIN!B45', `CHỐT KẾT QUẢ BẦU CỬ – kỳ ${ma} (khóa mật khẩu)`, '', $('chFile').value);
+      const old = KY() || {};
+      await sset({ dhd_ky: { ma, ten, trangThai: 'DA_CHOT', chotLuc: t, chotBoi: S.user, url: docUrl(), file: fileName(docUrl()), tomTat: await tomTatKy(), lichSu: old.lichSu || [], taoLuc: old.taoLuc || '' } });
+      await hardLock(pw);
+      $('chPw').value = $('chPw2').value = '';
+      await refresh(false); msg('Đã CHỐT và KHÓA dữ liệu kỳ ' + ma + '. Bấm Lưu (Ctrl+S) để ghi vào file.', 'ok');
     } catch (e) { fail(e); }
   },
   async unlock() {
     if (!requireUser()) return;
     $('chWhyF').hidden = false;
-    const why = $('chWhy').value.trim();
+    const why = $('chWhy').value.trim(), pw = $('chUpw').value;
+    if (KHOA() && KHOA().on && !pw) { $('chUpw').focus(); return msg('Nhập mật khẩu khóa kỳ.', 'err'); }
     if (!why) { $('chWhy').focus(); return msg('Nhập lý do mở chốt.', 'err'); }
     if (!confirm2($('chUnlock'), 'Bấm lại để MỞ CHỐT')) return;
     try {
+      await hardUnlock(pw);
       await write([[SH.TT, 'B45:B47', [['CHƯA CHỐT'], [''], ['']]]]);
       await logNK('01_THONG_TIN!B45', 'MỞ CHỐT KẾT QUẢ', why);
-      $('chWhy').value = ''; $('chWhyF').hidden = true;
-      await refresh(false); msg('Đã mở chốt – nhớ ghi rõ nội dung sửa vào nhật ký và chốt lại.', 'warn');
+      const k = KY(); if (k) { k.trangThai = 'MO_LAI'; await sset({ dhd_ky: k }); }
+      $('chWhy').value = ''; $('chUpw').value = ''; $('chWhyF').hidden = true;
+      await refresh(false); msg('Đã mở chốt – nhớ ghi rõ nội dung sửa vào nhật ký, chốt lại và Lưu (Ctrl+S).', 'warn');
     } catch (e) { fail(e); }
   },
   async addLog() {
     if (!requireUser()) return;
+    if (KHOA() && KHOA().on) return msg('Dữ liệu kỳ đã khóa – không ghi thêm nhật ký được. Mở chốt nếu thật sự cần.', 'err');
     if (!$('nkE').value.trim()) return msg('Nhập nội dung thay đổi.', 'err');
     if (this.nkFree < 0) return msg('Nhật ký đã đầy 100 dòng.', 'err');
     const row = 5 + this.nkFree;

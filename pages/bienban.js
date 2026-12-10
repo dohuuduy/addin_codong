@@ -7,6 +7,8 @@ page('bienban', {
       <h3>Văn bản công bố kết quả (đọc tại Đại hội)</h3>
       <pre class="doc" id="bbDoc">…</pre>
       <div class="row"><button class="btn" id="bbCopy">Sao chép văn bản</button><button class="btn auto" id="bbCB">Mở 12_CONG_BO</button></div>
+      <h3>Xuất ra Word</h3>
+      <button class="btn blue" id="bbWord">Xuất biên bản Word từ mẫu ›</button>
       <h3>In tài liệu (mở sheet rồi Ctrl+P)</h3>
       <div class="tiles">
         <button class="tile" data-s="${SH.BBH}"><b>Biên bản kiểm phiếu HĐQT</b><small>10_BB_HDQT · A4</small></button>
@@ -20,6 +22,7 @@ page('bienban', {
     el.querySelectorAll('.tile').forEach(t => t.onclick = () => go(t.dataset.s, 'A1'));
     $('bbCB').onclick = () => go(SH.CB, 'A1');
     $('bbCopy').onclick = () => this.copy();
+    $('bbWord').onclick = () => show('word');
     await this.load();
   },
   async load() {
