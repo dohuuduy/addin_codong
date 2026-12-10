@@ -23,6 +23,11 @@ button, input, select, textarea { font: inherit; }
 #pager .btn { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pager .btn:last-child { text-align: right; }
 #ttl { flex: 1; font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#userBar .ubt { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+#userBar .ubt button { border: 1px solid var(--blue); background: #fff; color: var(--blue); border-radius: 3px; padding: 1px 5px; cursor: pointer; font-size: 12px; font-weight: 600; }
+#userBar .ubt label { display: flex; align-items: center; gap: 2px; margin-left: 4px; cursor: pointer; }
+#zVal { min-width: 34px; text-align: center; color: #555; }
+#userBar { flex-wrap: wrap; }
 #userBar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: #F2F2F2; border-bottom: 1px solid var(--line); font-size: 12px; }
 #userBar input { flex: 1; padding: 3px 6px; border: 1px solid #bbb; }
 #menu { position: sticky; top: 38px; z-index: 19; background: #fff; border-bottom: 2px solid var(--navy); box-shadow: 0 4px 10px rgba(0,0,0,.15); padding: 6px 8px 10px; max-height: 75vh; overflow: auto; }
@@ -112,3 +117,72 @@ pre.doc { white-space: pre-wrap; font-family: inherit; background: #FAFAFA; bord
 .step:hover { background: #FFF2CC; }
 .step .no { flex: 0 0 22px; height: 22px; border-radius: 11px; background: var(--blue); color: #fff; text-align: center; line-height: 22px; font-size: 11px; }
 .hidden { display: none !important; }
+
+/* ---------- Taskpane: thông báo cửa sổ lớn ---------- */
+#winBanner { background: #E2EFDA; color: #375623; padding: 6px 8px; font-size: 12px; border-bottom: 1px solid #A9D08E; }
+#winBanner a { color: var(--blue); text-decoration: underline; cursor: pointer; margin-left: 4px; }
+
+/* ---------- CỬA SỔ LỚN (giao diện dạng phần mềm) ---------- */
+body.win { font-size: 14px; background: #F3F6FA; padding-left: 250px; }
+body.win #menu { position: fixed; left: 0; top: 0; bottom: 0; width: 250px; max-height: none; z-index: 30;
+  background: var(--navy); color: #fff; border: 0; box-shadow: 2px 0 8px rgba(0,0,0,.2); padding: 0 0 16px; }
+body.win #menu .brand { padding: 14px 16px 12px; font-weight: 700; font-size: 16px; border-bottom: 1px solid rgba(255,255,255,.15); margin-bottom: 4px; }
+body.win #menu .brand small { display: block; font-weight: 400; font-size: 11px; opacity: .75; margin-top: 2px; }
+body.win #menu h4 { color: #9DC3E6; margin: 14px 16px 4px; font-size: 11px; }
+body.win #menu a { color: #fff; padding: 8px 16px 8px 22px; border-radius: 0; border-left: 3px solid transparent; }
+body.win #menu a:hover { background: rgba(255,255,255,.1); }
+body.win #menu a.on { background: rgba(255,255,255,.18); border-left-color: #FFC000; font-weight: 600; }
+body.win #menu[hidden] { display: block; }
+body.win #hdr { padding: 8px 16px; background: #fff; color: var(--navy); border-bottom: 1px solid var(--line); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+body.win #hdr button { color: var(--navy); font-size: 20px; }
+body.win #hdr button:hover:not(:disabled) { background: #EAF1F8; }
+body.win #ttl { font-size: 19px; }
+body.win #menuBtn { display: none; }
+body.win #userBar { padding: 6px 16px; font-size: 13px; background: #fff; }
+body.win #userBar input { max-width: 320px; padding: 5px 8px; }
+body.win #crumb { padding: 4px 16px; font-size: 12px; }
+body.win #msg { margin: 10px 16px 0; font-size: 14px; }
+body.win main { padding: 12px 16px 16px; max-width: 1400px; }
+body.win #pager { padding: 10px 16px; max-width: 1400px; }
+body.win #pager .btn { font-size: 14px; }
+body.win #ftr { max-width: 1400px; }
+/* thẻ nhập liệu: các ô xếp thành nhiều cột, phần khác chiếm cả hàng */
+body.win .card { background: #fff; padding: 14px 16px; border-radius: 6px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+/* mọi khối chứa trực tiếp các ô nhập (.field) → xếp nhiều cột; tiêu đề, ghi chú, nút… chiếm cả hàng */
+body.win #view:has(> .field), body.win #view div:not(.row):has(> .field) {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); column-gap: 20px; align-items: start; }
+body.win #view:has(> .field) > :not(.field), body.win #view div:not(.row):has(> .field) > :not(.field) { grid-column: 1 / -1; }
+body.win #view div:not(.row):has(> .field) > br { display: none; }
+body.win #view div:not(.row):has(> .field) > .field:has(.hint) { min-height: 0; }
+body.win .field:has(textarea) { grid-column: 1 / -1; }
+body.win .field { margin: 6px 0 10px; }
+body.win .field label { font-size: 13px; font-weight: 600; color: #333; margin-bottom: 4px; }
+body.win .field .hint { font-size: 12px; }
+body.win input[type=text], body.win input[type=number], body.win input[type=date], body.win input[type=datetime-local],
+body.win input[type=password], body.win input:not([type]), body.win select, body.win textarea { padding: 8px 10px; font-size: 14px; border-radius: 4px; }
+body.win .btn { padding: 9px 16px; font-size: 14px; border-radius: 4px; }
+body.win .seg button { padding: 9px 6px; font-size: 14px; }
+body.win h3 { font-size: 15px; margin: 18px 0 8px; }
+body.win .banner { padding: 10px 12px; font-size: 14px; }
+body.win .kpis, body.win .tiles { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+body.win .kpi { padding: 10px 14px; background: #fff; border: 1px solid #D6E4F0; }
+body.win .kpi b { font-size: 22px; }
+body.win .kpi span { font-size: 12px; }
+body.win .tile { padding: 12px 14px; }
+body.win table.t { background: #fff; font-size: 13px; }
+body.win table.t th { font-size: 12px; padding: 7px 6px; }
+body.win table.t td { padding: 6px; }
+body.win .item { background: #fff; padding: 9px 12px; }
+body.win .chip { font-size: 12px; padding: 2px 8px; }
+body.win .small { font-size: 12px; }
+body.win .cand { grid-template-columns: 1fr 180px; padding: 6px 0; }
+body.win .big { font-size: 22px !important; }
+body.win .sticky-actions { background: #F3F6FA; }
+body.win .kv { grid-template-columns: max-content 1fr; }
+body.win .kv div:nth-child(even) { text-align: left; }
+/* màn hẹp (cửa sổ thu nhỏ) thì menu thu lại thành thanh trên */
+@media (max-width: 760px) {
+  body.win { padding-left: 0; }
+  body.win #menu { position: static; width: auto; }
+  body.win #menuBtn { display: inline-block; }
+}
