@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DHD Check-in</title>
+<script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+<style>
+body { font-family: Arial; font-size: 13px; margin: 8px; }
+h3 { background: #17365D; color: #fff; padding: 8px; margin: 0 0 6px; }
+.sum { background: #DDEBF7; padding: 6px; margin-bottom: 6px; }
+input { width: 100%; box-sizing: border-box; padding: 7px; margin: 3px 0; }
+#q { font-size: 15px; border: 2px solid #C55A11; }
+#rq2, #rq3 { border: 2px solid #1F4E78; }
+.item { padding: 6px; border-bottom: 1px solid #ddd; cursor: pointer; }
+.item:hover { background: #FFF2CC; }
+.item.ok { color: #006100; }
+.item small { display: block; color: #666; }
+#card { border: 1px solid #1F4E78; padding: 8px; margin-top: 8px; }
+.btns { display: flex; gap: 4px; margin: 6px 0; }
+.btns button { flex: 1; padding: 9px 2px; border: 1px solid #1F4E78; background: #fff; cursor: pointer; }
+.btns button.on { background: #1F4E78; color: #fff; }
+.tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; margin-right: 5px; color: #fff; }
+.tag.cd { background: #1F4E78; }
+.tag.ng { background: #7030A0; }
+#rsel { margin: 6px 0; padding: 6px; background: #F2F2F2; }
+.primary { background: #548235; color: #fff; border: 0; padding: 10px; width: 70%; font-weight: bold; cursor: pointer; }
+#undo { padding: 10px; width: 27%; cursor: pointer; }
+#msg { margin: 0 0 6px; padding: 6px; }
+#msg:empty { display: none; }
+.ok { background: #C6EFCE; } .warn { background: #FFEB9C; } .err { background: #FFC7CE; }
+.kt { font-style: italic; }
+#ver { color: #999; font-size: 10px; text-align: right; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <h3>CHECK-IN ĐẠI HỘI</h3>
+  <div id="sum" class="sum">Đang tải…</div>
+  <div id="msg"></div>
+  <input id="q" placeholder="Tìm cổ đông: tên (không dấu được) / mã / STT…" autocomplete="off">
+  <div id="list"></div>
+
+  <div id="card" hidden>
+    <div id="cdInfo"></div>
+    <div class="btns">
+      <button data-t="1">1 · Trực tiếp</button>
+      <button data-t="2">2 · UQ cho CĐ</button>
+      <button data-t="3">3 · UQ người ngoài</button>
+    </div>
+
+    <div id="f2" hidden>
+      <input id="rq2" placeholder="CĐ nhận UQ: tên / mã CĐ / STT…" autocomplete="off">
+      <div id="rlist2"></div>
+    </div>
+
+    <div id="f3" hidden>
+      <input id="rq3" placeholder="Tìm người ngoài đã nhập: tên / CCCD… (hoặc nhập mới bên dưới)" autocomplete="off">
+      <div id="rlist3"></div>
+      <input id="nm" placeholder="Họ tên người nhận UQ (ngoài danh sách)">
+      <input id="id" placeholder="CCCD / Hộ chiếu">
+    </div>
+
+    <div id="rsel"></div>
+    <label id="gqL" hidden><input type="checkbox" id="gq" checked> Đã nhận giấy ủy quyền</label>
+    <input id="staff" placeholder="Người check-in (nhớ cho lần sau)">
+    <button id="save" class="primary">LƯU CHECK-IN</button>
+    <button id="undo">Hủy</button>
+  </div>
+  <div id="ver">DHD Check-in v1.0.0</div>
+</div>
+<script>
+Office.onReady(() => {
+const SH = "02B_CHECKIN", R0 = 6, R1 = 620;
+let data = [], outs = [], cur = null, type = null, rcd = null;
+const $ = id => document.getElementById(id);
+const norm = t => String(t).normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/đ/gi, "d").toLowerCase().trim();
+const fmt = n => Number(n || 0).toLocaleString("vi-VN");
+// Chống lỗi hiển thị khi tên có ký tự < > " ' &
+const esc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const lsGet = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+
+// ================= ĐỌC DỮ LIỆU =================
+async function load() {
+  try {
+    await Excel.run(async ctx => {
+      const ws = ctx.workbook.worksheets;
+      const r = ws.getItem(SH).getRange(`A${R0}:P${R1}`); r.load("values");
+      const b = ws.getItem("02C_BC_THAM_DU").getRange("B20:D20"); b.load("values");
+      const k = ws.getItem("02C_BC_THAM_DU").getRange("C30"); k.load("values");
+      await ctx.sync();
+      data = r.values.map((v, i) => ({
+        row: R0 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3],
+        e: v[4], ht: v[5], cpTD: v[7], rc: String(v[8]), nmN: v[9], idN: String(v[10]),
+        nhan: v[11], kt: v[15]
+      })).filter(x => x.ma);
+      const m = {};
+      data.filter(x => x.ht === "Ủy quyền – người ngoài danh sách" && x.nmN).forEach(x => {
+        const key = norm(x.idN || x.nmN);
+        (m[key] = m[key] || { name: x.nmN, id: x.idN, n: 0, cp: 0 }).n++;
+        m[key].cp += x.cpTD || 0;
+      });
+      outs = Object.values(m);
+      const [n, cp, tl] = b.values[0];
+      $("sum").innerHTML = `<b>${esc(n)}</b> CĐ · <b>${fmt(cp)}</b> CP · <b>${(Number(tl || 0) * 100).toFixed(2)}%</b><br>${esc(k.values[0][0])}`;
+    });
+  } catch (e) { msg("Không đọc được dữ liệu (file phải có sheet 02B_CHECKIN và 02C_BC_THAM_DU): " + e.message, "err"); }
+  render();
+  if (cur) pick(cur.row, true);
+}
+
+// ================= TÌM CỔ ĐÔNG =================
+function findCD(q, excludeRow) {
+  const n = norm(q); if (!n) return [];
+  if (/^\d{1,4}$/.test(n)) return data.filter(x => String(x.stt) === n && x.row !== excludeRow);
+  if (/^\d{5,}$/.test(n)) return data.filter(x => x.ma.startsWith(n) && x.row !== excludeRow).slice(0, 8);
+  return data.filter(x => x.row !== excludeRow && norm(x.ten + " " + x.ma).includes(n)).slice(0, 8);
+}
+
+function render() {
+  const q = $("q").value;
+  if (!q.trim()) { $("list").innerHTML = ""; return; }
+  $("list").innerHTML = findCD(q).map(x => `<div class="item ${x.cpTD > 0 ? "ok" : ""}" data-row="${x.row}">
+      ${esc(x.stt)}. ${esc(x.ten)}<small>${esc(x.ma)} · ${fmt(x.cp)} CP ${x.cpTD > 0 ? "✔ " + esc(x.ht) : ""}</small></div>`).join("")
+    || "<i>Không tìm thấy</i>";
+  document.querySelectorAll("#list .item").forEach(el => el.onclick = () => pick(+el.dataset.row));
+}
+
+// ================= CHỌN CỔ ĐÔNG =================
+function pick(row, keep) {
+  cur = data.find(x => x.row === row); if (!cur) return;
+  $("card").hidden = false;
+  $("cdInfo").innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b><br>Mã ${esc(cur.ma)} · ${fmt(cur.cp)} CP<br>
+    Trạng thái: ${esc(cur.ht || "chưa check-in")} ${cur.nhan ? "→ " + esc(cur.nhan) : ""}<br>
+    <span class="kt">${esc(cur.kt || "")}</span>`;
+  if (keep) return;
+  $("list").innerHTML = "";
+  rcd = null; $("nm").value = ""; $("id").value = "";
+  if (cur.ht === "Ủy quyền – CĐ trong danh sách") {
+    const t = data.find(x => x.ma === cur.rc || String(x.stt) === cur.rc);
+    if (t) rcd = { ma: t.ma, label: `${t.stt}. ${t.ten}` };
+    setType(2);
+  } else if (cur.ht === "Ủy quyền – người ngoài danh sách") {
+    $("nm").value = cur.nmN; $("id").value = cur.idN; setType(3);
+  } else setType(cur.ht === "Trực tiếp" ? 1 : null);
+  msg("", "");
+}
+
+function setType(t) {
+  type = t ? +t : null;
+  document.querySelectorAll(".btns button").forEach(b => b.classList.toggle("on", +b.dataset.t === type));
+  $("f2").hidden = type !== 2; $("f3").hidden = type !== 3; $("gqL").hidden = !(type >= 2);
+  $("rlist2").innerHTML = ""; $("rlist3").innerHTML = ""; $("rq2").value = ""; $("rq3").value = "";
+  if (type === 2) setTimeout(() => $("rq2").focus(), 0);
+  if (type === 3) setTimeout(() => ($("nm").value ? $("id") : $("rq3")).focus(), 0);
+  showSel();
+}
+
+// ===== Nút 2: tìm cổ đông nhận ủy quyền (tên / mã / STT) =====
+function renderCD() {
+  const q = $("rq2").value;
+  $("rlist2").innerHTML = !q.trim() ? "" : findCD(q, cur && cur.row).slice(0, 6).map(x =>
+    `<div class="item r" data-ma="${esc(x.ma)}"><span class="tag cd">CĐ</span>${esc(x.stt)}. ${esc(x.ten)}
+     <small>${esc(x.ma)} ${x.cpTD > 0 ? "✔ đã check-in" : "⚠ chưa check-in"}</small></div>`).join("")
+    || "<i>Không tìm thấy</i>";
+  document.querySelectorAll("#rlist2 .item").forEach(el => el.onclick = () => {
+    const t = data.find(x => x.ma === el.dataset.ma);
+    rcd = { ma: t.ma, label: `${t.stt}. ${t.ten}` };
+    $("rq2").value = ""; $("rlist2").innerHTML = ""; showSel();
+  });
+}
+
+// ===== Nút 3: tìm người ngoài đã nhập (tên / CCCD) hoặc nhập mới =====
+function renderNg() {
+  const q = $("rq3").value, n = norm(q);
+  $("rlist3").innerHTML = !n ? "" : outs.filter(o => norm(o.name + " " + o.id).includes(n)).slice(0, 6).map(o =>
+    `<div class="item r" data-name="${esc(o.name)}" data-id="${esc(o.id)}"><span class="tag ng">Ngoài DS</span>${esc(o.name)}
+     <small>CCCD ${esc(o.id || "—")} · đang nhận ${o.n} UQ (${fmt(o.cp)} CP)</small></div>`).join("")
+    || "<i>Chưa có người này – nhập mới bên dưới</i>";
+  document.querySelectorAll("#rlist3 .item").forEach(el => el.onclick = () => {
+    $("nm").value = el.dataset.name; $("id").value = el.dataset.id;
+    $("rq3").value = ""; $("rlist3").innerHTML = ""; showSel();
+  });
+}
+
+function showSel() {
+  $("rsel").innerHTML =
+    type === 2 ? (rcd ? `Người nhận: <b>${esc(rcd.label)}</b> <span class="tag cd">CĐ</span>`
+                      : "<i>Chưa chọn cổ đông nhận ủy quyền</i>")
+  : type === 3 ? ($("nm").value ? `Người nhận: <b>${esc($("nm").value)}</b> ${$("id").value ? "– " + esc($("id").value) : ""} <span class="tag ng">Ngoài DS</span>`
+                                : "<i>Nhập họ tên + CCCD người nhận</i>")
+  : "";
+}
+
+// ================= LƯU =================
+async function save() {
+  if (!cur || !type) return msg("Chọn hình thức 1 / 2 / 3", "err");
+  let I = "", J = "", K = "";
+  if (type === 2) { if (!rcd) return msg("Tìm và chọn cổ đông nhận ủy quyền", "err"); I = rcd.ma; }
+  if (type === 3) {
+    J = $("nm").value.trim(); K = $("id").value.trim();
+    if (!J) return msg("Nhập họ tên người nhận ủy quyền", "err");
+  }
+  lsSet("staff", $("staff").value);
+  const d = new Date(), serial = 25569 + (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000;
+  const row = cur.row, ten = `${cur.stt}. ${cur.ten}`;
+  try {
+    await Excel.run(async ctx => {
+      const s = ctx.workbook.worksheets.getItem(SH);
+      s.getRange(`E${row}`).values = [[type]];
+      s.getRange(`I${row}`).values = [[I]];
+      s.getRange(`J${row}:K${row}`).values = [[J, K]];
+      s.getRange(`M${row}`).values = [[type >= 2 ? ($("gq").checked ? "Đã nhận" : "Chưa nhận") : ""]];
+      s.getRange(`N${row}:O${row}`).values = [[serial, $("staff").value]];
+      await ctx.sync();
+      const chk = s.getRange(`F${row}:P${row}`); chk.load("values"); await ctx.sync();
+      if (type === 3 && chk.values[0][4] !== J) throw new Error("Họ tên chưa được ghi vào sheet");
+      s.activate();
+      s.getRange(`A${row}:P${row}`).select();
+      await ctx.sync();
+    });
+  } catch (e) { return msg("Không lưu được: " + e.message, "err"); }
+  await load();
+  const saved = data.find(x => x.row === row) || {};
+  const kt = String(saved.kt || "");
+  resetForm();
+  msg(`Đã lưu: ${ten} – ${saved.ht || ""}${saved.nhan && saved.ht !== "Trực tiếp" ? " → " + saved.nhan : ""} · ${kt}`,
+      kt.startsWith("LỖI") ? "err" : kt.startsWith("CẢNH") ? "warn" : "ok");
+}
+
+// ================= HỦY CHECK-IN =================
+async function undo() {
+  if (!cur) return;
+  // confirm() bị chặn trong một số phiên bản Excel → bấm Hủy 2 lần để xác nhận
+  if ($("undo").dataset.arm !== String(cur.row)) {
+    $("undo").dataset.arm = String(cur.row); $("undo").textContent = "Bấm lại để hủy";
+    msg("Bấm 'Hủy' lần nữa để xóa check-in của " + cur.ten, "warn");
+    setTimeout(() => { $("undo").dataset.arm = ""; $("undo").textContent = "Hủy"; }, 4000);
+    return;
+  }
+  $("undo").dataset.arm = ""; $("undo").textContent = "Hủy";
+  const row = cur.row, ten = `${cur.stt}. ${cur.ten}`;
+  try {
+    await Excel.run(async ctx => {
+      const s = ctx.workbook.worksheets.getItem(SH);
+      ["E", "I", "J", "K", "M", "N", "O"].forEach(c => s.getRange(c + row).clear("Contents"));
+      s.activate();
+      s.getRange(`A${row}:P${row}`).select();
+      await ctx.sync();
+    });
+  } catch (e) { return msg("Không hủy được: " + e.message, "err"); }
+  await load();
+  resetForm();
+  msg("Đã hủy check-in: " + ten, "warn");
+}
+
+// ================= ĐƯA FORM VỀ BAN ĐẦU =================
+function resetForm() {
+  cur = null; type = null; rcd = null;
+  $("q").value = ""; $("list").innerHTML = "";
+  $("rq2").value = ""; $("rlist2").innerHTML = "";
+  $("rq3").value = ""; $("rlist3").innerHTML = "";
+  $("nm").value = ""; $("id").value = "";
+  $("gq").checked = true;
+  $("rsel").innerHTML = "";
+  document.querySelectorAll(".btns button").forEach(b => b.classList.remove("on"));
+  $("f2").hidden = true; $("f3").hidden = true; $("gqL").hidden = true;
+  $("card").hidden = true;
+  setTimeout(() => $("q").focus(), 0);
+}
+
+function msg(t, c) { $("msg").className = c; $("msg").textContent = t; }
+
+// ================= GẮN SỰ KIỆN =================
+$("q").oninput = render;
+$("rq2").oninput = renderCD;
+$("rq3").oninput = renderNg;
+$("nm").oninput = showSel; $("id").oninput = showSel;
+document.querySelectorAll(".btns button").forEach(b => b.onclick = () => setType(b.dataset.t));
+$("save").onclick = save; $("undo").onclick = undo;
+$("staff").value = lsGet("staff");
+// Tự tải lại khi sheet thay đổi (máy khác check-in, sửa tay…) – gộp nhiều thay đổi liên tiếp
+let tmr = null;
+Excel.run(async ctx => {
+  ctx.workbook.worksheets.getItem(SH).onChanged.add(() => { clearTimeout(tmr); tmr = setTimeout(load, 400); });
+  await ctx.sync();
+}).catch(() => { });
+load();
+});
+</script>
+</body>
+</html>
