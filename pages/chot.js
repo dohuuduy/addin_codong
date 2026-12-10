@@ -5,9 +5,7 @@ page('chot', {
     el.innerHTML = `
       <div id="chSt"></div>
       <h3>Điều kiện chốt</h3><div id="chDk"></div>
-      <div class="field"><label>Đã lưu bản sao file trước khi chốt (B44)</label><select id="chSave"><option>Chưa</option><option>Đã lưu</option></select>
-        <span class="hint">Excel: File → Save a Copy, đặt tên kèm ngày giờ (ví dụ DHD_2027-04-04_1130.xlsx).</span></div>
-      <div class="field"><label>Tên file bản sao (ghi vào nhật ký)</label><input id="chFile"></div>
+      <div class="card small" id="chBs"></div>
       <div class="card" id="chLockF">
         <div class="field"><label>Mã kỳ đại hội</label><input id="chKyMa" placeholder="VD: 2027"></div>
         <div class="field"><label>Tên kỳ</label><input id="chKyTen" placeholder="VD: ĐHĐCĐ thường niên năm 2027"></div>
@@ -37,6 +35,7 @@ page('chot', {
     $('chLock').onclick = () => this.lock();
     $('chUnlock').onclick = () => this.unlock();
     $('nkAdd').onclick = () => this.addLog();
+    $('chKyMa').oninput = () => this.renderBs();
     await this.load();
   },
   async load(quiet) {
@@ -45,18 +44,16 @@ page('chot', {
       ks: [SH.KS, 'A3:F3'], nk: [SH.NK, 'A5:H104']
     });
     const [b44, b45, b46, b47] = r.tt.map(v => v[0]);
-    if (!quiet) $('chSave').value = b44 === 'Đã lưu' ? 'Đã lưu' : 'Chưa';
     $('chSt').innerHTML = `<div class="banner ${b45 === 'ĐÃ CHỐT' ? 'err' : 'ok'}">${esc(b45 || 'CHƯA CHỐT')}${b46 ? ' · ' + esc(b46) : ''}${b47 ? ' · ' + esc(fmtDT(b47)) : ''}</div>`;
     const choH = r.jh.filter(v => String(v[0]).startsWith('CHỜ')).length, choB = r.jb.filter(v => String(v[0]).startsWith('CHỜ')).length;
     this.cond = [
-      ['Đã lưu bản sao file (B44)', () => $('chSave').value === 'Đã lưu'],
       ['Kết quả HĐQT đủ điều kiện xác định (07!Q24)', () => r.qh[0][0] === true],
       ['Kết quả BKS đủ điều kiện xác định (08!Q24)', () => r.qb[0][0] === true],
       [`Không còn ứng viên "CHỜ…" (HĐQT ${choH}, BKS ${choB})`, () => choH + choB === 0]
     ];
     this.ksBad = r.ks[0][5] === 'KHÔNG HỢP LỆ';
     this.renderCond();
-    $('chSave').onchange = () => this.renderCond();
+    this.locked = b45 === 'ĐÃ CHỐT';
     $('chLock').disabled = b45 === 'ĐÃ CHỐT'; $('chUnlock').disabled = b45 !== 'ĐÃ CHỐT';
     $('chLockF').hidden = b45 === 'ĐÃ CHỐT';
     const k = KY(), kh = KHOA();
@@ -66,6 +63,7 @@ page('chot', {
       $('chKyMa').value = (k && k.ma) || String(nam);
       $('chKyTen').value = (k && k.ten) || `ĐHĐCĐ năm ${nam}`;
     }
+    this.renderBs();
     this.ltHas = await ltExists();
     $('chLtLbl').textContent = this.ltHas ? 'Mật khẩu lưu trữ (đã đặt từ kỳ trước) *' : 'Đặt mật khẩu lưu trữ (để trống = dùng mật khẩu khóa kỳ)';
     $('chLtHint').innerHTML = this.ltHas
@@ -76,6 +74,23 @@ page('chot', {
     this.nkFree = r.nk.findIndex(v => v[1] === '' || v[1] == null);
     $('nkList').innerHTML = `<div class="small muted">${L.length} / 100 dòng</div>` + L.slice().reverse().map(x =>
       `<div class="item"><b>${esc(fmtDT(x.v[1]))}</b> · ${esc(x.v[2])} · <i>${esc(x.v[3])}</i><small>${esc(x.v[4])}${x.v[5] ? ' – ' + esc(x.v[5]) : ''}${x.v[6] ? ' · file: ' + esc(x.v[6]) : ''}${x.v[7] ? ' · ' + esc(x.v[7]) : ''}</small></div>`).join('');
+  },
+  verNext(ma) { const k = KY() || {}; return (String(k.ma) === String(ma) ? (k.phienBan || 0) : 0) + 1; },
+  renderBs() {
+    const k = KY() || {}, ds = (k.banSao || []).slice().reverse(), ma = $('chKyMa').value.trim() || k.ma || '';
+    const ver = this.locked ? (k.phienBan || 1) : this.verNext(ma);
+    $('chBs').innerHTML = `<b>💾 Bản sao tự động</b><br>
+      ${this.locked ? 'Kỳ đã chốt.' : `Khi bấm chốt, add-in <b>tự tải bản sao</b> về thư mục <b>Downloads</b> với tên <code>${esc(tenBanSao(ma, ver, 'DA_CHOT').replace(/_\d{8}_\d{4}\.xlsx$/, '_<ngày_giờ>.xlsx'))}</code>. Mỗi lần chốt lại tăng phiên bản v1, v2, v3…`}
+      <div class="row" style="margin-top:6px"><button class="btn auto" id="chBsNow">Tải bản sao ngay</button></div>
+      ${ds.length ? '<div class="muted" style="margin-top:6px">Đã tạo:</div>' + ds.slice(0, 8).map(x => `<div>• ${esc(x.ten)} <span class="muted">– ${esc(fmtDT(x.luc))}${x.boi ? ' · ' + esc(x.boi) : ''}</span></div>`).join('') : ''}`;
+    $('chBsNow').onclick = () => this.banSaoNgay();
+  },
+  async banSaoNgay() {
+    if (!requireUser()) return;
+    const k = KY() || {}, ma = $('chKyMa').value.trim() || k.ma || 'KY';
+    const name = this.locked ? tenBanSao(ma, k.phienBan || 1, 'DA_CHOT_BANSAO') : tenBanSao(ma, this.verNext(ma), 'NHAP');
+    try { msg('Đang tạo bản sao…', 'info'); const n = await taiBanSao(name); this.renderBs(); msg(`Đã tải ${name} (${fmtN(n / 1024, 0)} KB) về thư mục Downloads.`, 'ok'); }
+    catch (e) { fail(e); msg('Không tạo được bản sao tự động – dùng File → Save a Copy.', 'warn'); }
   },
   renderCond() {
     $('chDk').innerHTML = this.cond.map(c => `<div>${c[1]() ? '<span class="chip ok">✔</span>' : '<span class="chip err">✘</span>'} ${esc(c[0])}</div>`).join('') +
@@ -98,14 +113,19 @@ page('chot', {
       const t = nowSerial();
       // ghi lưu trữ trước – nếu sai mật khẩu lưu trữ thì dừng, chưa chốt gì
       const lt = await luuTruKy(ma, ten, t, S.user, ltPw, $('chLtDh').checked);
+      const ver = this.verNext(ma), bsName = tenBanSao(ma, ver, 'DA_CHOT');
       await write([[SH.TT, 'B44:B47', [['Đã lưu'], ['ĐÃ CHỐT'], [S.user], [t]]]]);
-      await logNK('01_THONG_TIN!B45', `CHỐT KẾT QUẢ BẦU CỬ – kỳ ${ma} (khóa mật khẩu)`, '', $('chFile').value);
+      await logNK('01_THONG_TIN!B45', `CHỐT KẾT QUẢ – kỳ ${ma} phiên bản v${ver} (khóa mật khẩu)`, '', bsName);
       const old = KY() || {};
-      await sset({ dhd_ky: { ma, ten, trangThai: 'DA_CHOT', chotLuc: t, chotBoi: S.user, url: docUrl(), file: fileName(docUrl()), tomTat: await tomTatKy(), lichSu: old.lichSu || [], taoLuc: old.taoLuc || '' } });
+      await sset({ dhd_ky: { ma, ten, trangThai: 'DA_CHOT', chotLuc: t, chotBoi: S.user, url: docUrl(), file: fileName(docUrl()), tomTat: await tomTatKy(), lichSu: old.lichSu || [], taoLuc: old.taoLuc || '', phienBan: ver, banSao: old.banSao || [] } });
       await hardLock(pw);
       $('chPw').value = $('chPw2').value = $('chLtPw').value = '';
+      // bản sao tự động sau khi đã khóa – bản sao mang đúng trạng thái ĐÃ CHỐT
+      let bsMsg;
+      try { msg('Đang tạo bản sao ' + bsName + '…', 'info'); await taiBanSao(bsName, { phienBan: ver }); bsMsg = `Đã tải bản sao <b>${bsName}</b> về thư mục Downloads.`; }
+      catch (e) { console.warn(e); bsMsg = `<b>Chưa tạo được bản sao tự động</b> – hãy dùng File → Save a Copy, đặt tên ${bsName}.`; }
       await refresh(false);
-      msg(`Đã CHỐT và KHÓA dữ liệu kỳ ${ma}. Đã lưu ${lt.n} dòng vào 17_LUU_TRU_KY${lt.moi ? ` (sheet mới tạo – mật khẩu lưu trữ ${ltPw === pw ? 'trùng mật khẩu khóa kỳ' : 'là mật khẩu vừa đặt'})` : ''}. Bấm Lưu (Ctrl+S) để ghi vào file.`, 'ok');
+      msg(`Đã CHỐT và KHÓA dữ liệu kỳ ${ma} – phiên bản v${ver}. Đã lưu ${lt.n} dòng vào 17_LUU_TRU_KY${lt.moi ? ` (sheet mới tạo – mật khẩu lưu trữ ${ltPw === pw ? 'trùng mật khẩu khóa kỳ' : 'là mật khẩu vừa đặt'})` : ''}.\n${bsMsg.replace(/<\/?b>/g, '')}\nBấm Lưu (Ctrl+S) để ghi vào file đang mở.`, 'ok');
     } catch (e) { fail(e); }
   },
   async unlock() {
