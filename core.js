@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.1.0';
+const APP_VER = '1.2.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -145,11 +145,41 @@ function buildMenu() {
     ids.filter(id => PAGES[id]).map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('')).join('');
   $('menu').querySelectorAll('a').forEach(a => a.onclick = () => { $('menu').hidden = true; show(a.dataset.p); });
 }
-async function show(id, arg) {
+// Thứ tự các bước (theo menu) để đi Trước/Sau; lịch sử để Quay lại
+const ORDER = () => MENU.flatMap(([, ids]) => ids).filter(id => PAGES[id]);
+const groupOf = id => (MENU.find(([, ids]) => ids.includes(id)) || [''])[0];
+const HIST = [];
+function back() {
+  if (!HIST.length) return;
+  const [id, arg] = HIST.pop(); show(id, arg, true);
+}
+function buildNav() {
+  const o = ORDER(), i = o.indexOf(S.page);
+  const prev = i > 0 ? o[i - 1] : null, next = i >= 0 && i < o.length - 1 ? o[i + 1] : null;
+  const lbl = id => esc(PAGES[id].title);
+  $('backBtn').disabled = !HIST.length;
+  $('backBtn').title = HIST.length ? `Quay lại: ${PAGES[HIST[HIST.length - 1][0]].title} (Alt+←)` : 'Chưa có màn hình trước';
+  $('homeBtn').disabled = S.page === 'home';
+  $('crumb').innerHTML =
+    `<button class="nb" data-go="${prev || ''}" ${prev ? '' : 'disabled'} title="${prev ? 'Bước trước: ' + lbl(prev) : ''}">‹</button>` +
+    `<span class="cr"><span class="grp">${esc(groupOf(S.page))}</span> · Bước ${i + 1}/${o.length}</span>` +
+    `<button class="nb" data-go="${next || ''}" ${next ? '' : 'disabled'} title="${next ? 'Bước sau: ' + lbl(next) : ''}">›</button>`;
+  $('pager').innerHTML =
+    (prev ? `<button class="btn" data-go="${prev}">‹ ${lbl(prev)}</button>` : '<span></span>') +
+    `<button class="btn" data-top="1" title="Lên đầu trang">↑</button>` +
+    (next ? `<button class="btn blue" data-go="${next}">${lbl(next)} ›</button>` : '<span></span>');
+  document.querySelectorAll('#crumb [data-go], #pager [data-go]').forEach(b => b.onclick = () => b.dataset.go && show(b.dataset.go));
+  $('pager').querySelector('[data-top]').onclick = () => window.scrollTo(0, 0);
+}
+async function show(id, arg, isBack) {
   if (!PAGES[id]) id = 'home';
-  S.page = id; S.pageObj = PAGES[id];
+  if (!isBack && S.page && (S.page !== id || arg !== S.arg)) {
+    HIST.push([S.page, S.arg]); if (HIST.length > 30) HIST.shift();
+  }
+  S.page = id; S.arg = arg; S.pageObj = PAGES[id];
   $('ttl').textContent = PAGES[id].title;
-  buildMenu(); msg('');
+  $('menu').hidden = true;
+  buildMenu(); buildNav(); msg('');
   const v = $('view'); v.innerHTML = '';
   try { await loadState(); } catch (e) { fail(e); }
   try { await PAGES[id].mount(v, arg); } catch (e) { fail(e); }
@@ -175,7 +205,21 @@ Office.onReady(async () => {
   try { S.user = localStorage.getItem('dhd_user') || ''; } catch (e) { }
   $('user').value = S.user;
   $('user').oninput = () => { S.user = $('user').value; try { localStorage.setItem('dhd_user', S.user); } catch (e) { } };
-  $('menuBtn').onclick = () => { $('menu').hidden = !$('menu').hidden; };
+  $('menuBtn').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
+  $('backBtn').onclick = back;
+  $('homeBtn').onclick = () => show('home');
+  // bấm ra ngoài thì đóng menu
+  document.addEventListener('click', e => { if (!$('menu').hidden && !$('menu').contains(e.target)) $('menu').hidden = true; });
+  // phím tắt: Alt+← quay lại, Alt+Home trang chủ, Alt+PageUp/PageDown bước trước/sau, Esc đóng menu
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { $('menu').hidden = true; return; }
+    if (!e.altKey) return;
+    const o = ORDER(), i = o.indexOf(S.page);
+    if (e.key === 'ArrowLeft') { e.preventDefault(); back(); }
+    else if (e.key === 'Home') { e.preventDefault(); show('home'); }
+    else if (e.key === 'PageUp' && i > 0) { e.preventDefault(); show(o[i - 1]); }
+    else if (e.key === 'PageDown' && i >= 0 && i < o.length - 1) { e.preventDefault(); show(o[i + 1]); }
+  });
   $('reloadBtn').onclick = () => refresh(false).then(() => msg('Đã tải lại dữ liệu.', 'info'));
   try {
     await Excel.run(async ctx => {

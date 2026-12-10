@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DHD Election Control</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<link rel="stylesheet" href="app.css?v=1.1.0">
+<link rel="stylesheet" href="app.css?v=1.2.0">
 </head>
 <body>
 <header id="hdr">
-  <button id="menuBtn" title="Menu">☰</button>
+  <button id="backBtn" title="Quay lại màn hình trước (Alt+←)" disabled>←</button>
+  <button id="homeBtn" title="Về Bảng điều khiển (Alt+Home)">⌂</button>
+  <button id="menuBtn" title="Danh sách chức năng">☰</button>
   <div id="ttl">ĐHĐCĐ</div>
   <span id="lockBadge" class="chip gray" hidden></span>
   <button id="reloadBtn" title="Tải lại dữ liệu">⟳</button>
@@ -19,22 +21,24 @@
   <input id="user" placeholder="Nhập tên (ghi vào sổ)" autocomplete="off">
 </div>
 <nav id="menu" hidden></nav>
+<div id="crumb"></div>
 <div id="msg"></div>
 <main id="view"><div class="muted pad">Đang khởi động…</div></main>
-<footer id="ftr">DHD Election Control v1.1.0</footer>
+<div id="pager"></div>
+<footer id="ftr">DHD Election Control v1.2.0</footer>
 
-<script src="core.js?v=1.1.0"></script>
-<script src="pages/home.js?v=1.1.0"></script>
-<script src="pages/setup.js?v=1.1.0"></script>
-<script src="pages/codong.js?v=1.1.0"></script>
-<script src="pages/ungvien.js?v=1.1.0"></script>
-<script src="pages/checkin.js?v=1.1.0"></script>
-<script src="pages/thamdu.js?v=1.1.0"></script>
-<script src="pages/phieu.js?v=1.1.0"></script>
-<script src="pages/kiemphieu.js?v=1.1.0"></script>
-<script src="pages/ketqua.js?v=1.1.0"></script>
-<script src="pages/kiemsoat.js?v=1.1.0"></script>
-<script src="pages/bienban.js?v=1.1.0"></script>
-<script src="pages/chot.js?v=1.1.0"></script>
+<script src="core.js?v=1.2.0"></script>
+<script src="pages/home.js?v=1.2.0"></script>
+<script src="pages/setup.js?v=1.2.0"></script>
+<script src="pages/codong.js?v=1.2.0"></script>
+<script src="pages/ungvien.js?v=1.2.0"></script>
+<script src="pages/checkin.js?v=1.2.0"></script>
+<script src="pages/thamdu.js?v=1.2.0"></script>
+<script src="pages/phieu.js?v=1.2.0"></script>
+<script src="pages/kiemphieu.js?v=1.2.0"></script>
+<script src="pages/ketqua.js?v=1.2.0"></script>
+<script src="pages/kiemsoat.js?v=1.2.0"></script>
+<script src="pages/bienban.js?v=1.2.0"></script>
+<script src="pages/chot.js?v=1.2.0"></script>
 </body>
 </html>
