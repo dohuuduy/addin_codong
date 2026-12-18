@@ -15,7 +15,7 @@ page('home', {
         <label style="display:flex;gap:6px;align-items:flex-start;cursor:pointer">
           <input type="checkbox" id="hAuto" style="margin-top:2px">
           <span><b>Tự mở khung add-in mỗi khi mở file Excel này</b><br>
-          <span class="muted">Sau khi bật, bấm <b>Lưu (Ctrl+S)</b>. Máy nào đã cài add-in (chạy CaiDat.cmd 1 lần) thì mở file là có ngay bảng điều khiển.</span></span>
+          <span class="muted">Sau khi bật, bấm <b>Lưu (Ctrl+S)</b>. Lưu ý: với cách cài hiện tại (CaiDat.cmd – "Developer Add-ins"), mỗi lần <b>khởi động Excel</b> phải bấm <b>Home → Add-ins → DHD Check-in</b> một lần để Excel nạp add-in; sau đó các file đã bật sẽ tự mở khung.</span></span>
         </label>
       </div>`;
     const auto = $('hAuto');
@@ -38,7 +38,7 @@ page('home', {
       ['bienban', 'Công bố & biên bản', 'Văn bản đọc tại Đại hội, biên bản A4'],
       ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký']
     ];
-    $('hSteps').innerHTML = steps.map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
+    $('hSteps').innerHTML = steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
     $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
     await this.load();
   },
@@ -69,6 +69,8 @@ page('home', {
       $(id).querySelectorAll('button').forEach(b => b.onclick = () => show(b.dataset.g, b.dataset.a));
     };
     blk(r.qh, 'hH', 'hdqt'); blk(r.qb, 'hB', 'bks');
+    // theo "Kỳ này có bầu": ẩn khối HĐQT / BKS không bầu
+    [['hdqt', 'hH'], ['bks', 'hB']].forEach(([g, id]) => { const on = bauHas(g); $(id).hidden = !on; $(id).previousElementSibling.hidden = !on; });
     $('hK').innerHTML = `<div class="banner ${cls(r.ks[0][5])}">${esc(r.ks[0][5])}</div><div class="small">${esc(r.ks[0][0])}</div>
       <div class="small muted" style="margin-top:4px">${esc(r.bl[0][0])}</div>
       <button class="btn" style="margin-top:6px" id="hGoKs">Xem chi tiết kiểm soát</button>`;

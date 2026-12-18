@@ -3,8 +3,9 @@ page('ketqua', {
   title: 'Kết quả & bầu lại',
   async mount(el, arg) {
     this.g = arg === 'bks' ? 'bks' : (arg === 'hdqt' ? 'hdqt' : (this.g || 'hdqt'));
+    if (!bauHas(this.g)) this.g = this.g === 'hdqt' ? 'bks' : 'hdqt';      // theo "Kỳ này có bầu"
     el.innerHTML = `
-      <div class="seg" id="kqG"><button data-g="hdqt">HĐQT</button><button data-g="bks">BKS</button></div>
+      <div class="seg" id="kqG">${bauHas('hdqt') ? '<button data-g="hdqt">HĐQT</button>' : ''}${bauHas('bks') ? '<button data-g="bks">BKS</button>' : ''}</div>
       <div id="kqSt"></div>
       <div id="kqTbl"></div>
       <h3>Thông số kiểm phiếu</h3><div id="kqPar"></div>

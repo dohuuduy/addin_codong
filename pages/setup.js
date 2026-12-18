@@ -12,16 +12,39 @@ const OPT = {
   nguongBKS: ['Không áp dụng – chỉ bầu lại khi bằng phiếu (LDN Đ148.3)', 'Áp dụng như HĐQT (theo Quy chế)']
 };
 const SETUP_GROUPS = [
-  ['Thông tin đại hội và cổ phần', [[4, 'text'], [5, 'date'], [6, 'int'], [7, 'int'], [8, 'ro'], [9, 'int'], [10, 'int'], [11, 'ro'], [12, 'rop'], [13, 'ro'], [14, 'ro']]],
+  ['Thông tin đại hội và cổ phần', [[4, 'text'], [5, 'date'], [15, 'sel', BAU_OPTS], [6, 'int'], [7, 'int'], [8, 'ro'], [9, 'int'], [10, 'int'], [11, 'ro'], [12, 'rop'], [13, 'ro'], [14, 'ro']]],
   ['Cấu hình bầu cử', [[17, 'text'], [18, 'text'], [19, 'sel', OPT.coKhong], [20, 'text']]],
   ['Tiêu chí phiếu bầu (theo Quy chế)', [[22, 'ro'], [23, 'sel', OPT.khlKad], [24, 'sel', OPT.khlHl], [25, 'sel', OPT.khlKad], [26, 'sel', OPT.khlKad], [27, 'sel', OPT.khlKad], [28, 'sel', OPT.khlKad], [29, 'sel', OPT.danhDau]]],
   ['Điều kiện trúng cử / chia đều', [[50, 'pct'], [51, 'sel', OPT.soSanh], [52, 'sel', OPT.mauSo], [53, 'sel', OPT.bauLai], [54, 'sel', OPT.soLe], [55, 'sel', OPT.soChia], [56, 'sel', OPT.nguongBKS]]],
   ['Thành phần ký biên bản', [[36, 'text'], [37, 'text'], [38, 'text'], [39, 'text'], [40, 'text'], [41, 'text'], [42, 'text']]]
 ];
 
+// Thêm dòng 15 "Kỳ này có bầu cử?" vào 01_THONG_TIN nếu chưa có (dòng 15 đang trống)
+async function ensureBauRow() {
+  if (KHOA() && KHOA().on) return false;
+  return Excel.run(async ctx => {
+    const ws = ctx.workbook.worksheets.getItem(SH.TT), a = ws.getRange('A15:C15');
+    a.load('values'); ws.protection.load('protected,options'); await ctx.sync();
+    if (String(a.values[0][0]).startsWith('Kỳ này có bầu')) return false;
+    if (a.values[0].some(v => v !== '')) throw new Error('Dòng 15 của 01_THONG_TIN đang có dữ liệu – không thêm được tùy chọn "Kỳ này có bầu cử?".');
+    const prot = ws.protection.protected, opts = prot ? JSON.parse(JSON.stringify(ws.protection.options)) : null;
+    if (prot) { ws.protection.unprotect(''); await ctx.sync(); }
+    try {
+      a.values = [['Kỳ này có bầu cử HĐQT / BKS?', BAU_OPTS[0], 'Chọn "Không bầu cử" nếu kỳ này chỉ biểu quyết tờ trình – add-in sẽ ẩn các màn hình bầu cử']];
+      const b = ws.getRange('B15');
+      b.format.protection.locked = false; b.format.fill.color = '#FFFDE7';
+      b.dataValidation.rule = { list: { inCellDropDown: true, source: BAU_OPTS.join(',') } };
+      await ctx.sync();
+    } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
+    return true;
+  });
+}
+
 page('setup', {
   title: 'Thiết lập đại hội',
   async mount(el) {
+    try { if (await ensureBauRow()) msg('Đã thêm tùy chọn "Kỳ này có bầu cử HĐQT / BKS?" vào 01_THONG_TIN (B15). Nhớ Lưu file (Ctrl+S).', 'ok'); }
+    catch (e) { console.warn('ensureBauRow', e); msg(e.message, 'warn'); }
     el.innerHTML = `<div class="small muted">Ghi vào sheet 01_THONG_TIN. Ô viền cam = đã sửa, chưa lưu.</div>
       <div id="stForm"></div>
       <div class="sticky-actions row"><button class="btn primary" id="stSave">LƯU THIẾT LẬP</button><button class="btn auto" id="stGo">Mở sheet</button></div>`;
@@ -70,11 +93,13 @@ page('setup', {
     if (!requireUser()) return;
     if (S.locked) return requireUnlocked();
     const list = [], names = [];
+    const bIn = document.querySelector('#stForm [data-r="15"]'), newBau = bIn ? bauMode(bIn.value) : S.bau;
+    const has = g => newBau === 'both' || newBau === g;
     for (const i of document.querySelectorAll('#stForm [data-r]')) {
       const nv = this.changedVal(i); if (nv === undefined) continue;
       const r = +i.dataset.r, t = this.types[r];
       if ((t === 'int') && nv !== '' && (!Number.isInteger(nv) || nv < 0)) return msg(`B${r}: phải là số nguyên ≥ 0`, 'err');
-      if (r === 9 || r === 10) { if (nv === '' || nv < 1) return msg(`B${r}: số thành viên cần bầu phải ≥ 1`, 'err'); }
+      if ((r === 9 && has('hdqt')) || (r === 10 && has('bks'))) { if (nv === '' || nv < 1) return msg(`B${r}: số thành viên cần bầu phải ≥ 1`, 'err'); }
       if (t === 'pct' && nv !== '' && (nv < 0 || nv > 1)) return msg(`B${r}: tỷ lệ phải từ 0 đến 100%`, 'err');
       list.push([SH.TT, `B${r}`, [[nv]]]); names.push(`B${r}`);
     }
@@ -83,6 +108,7 @@ page('setup', {
       await write(list);
       await logNK('01_THONG_TIN ' + names.join(','), 'Sửa thiết lập qua add-in', '');
       await this.load();
+      if (names.includes('B15')) { await loadState(); buildMenu(); buildNav(); }   // hiện/ẩn các màn bầu cử ngay
       msg(`Đã lưu ${list.length} ô: ${names.join(', ')}`, 'ok');
     } catch (e) { fail(e); }
   }

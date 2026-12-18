@@ -2,6 +2,8 @@
    Cột bổ sung (v1.8): J Số ĐKSH · K Số điện thoại · L Địa chỉ · M Lưu ký ("x" = đã lưu ký) */
 const CD_EXT_HEAD = ['Số ĐKSH (CCCD / ID / Passport)', 'Số điện thoại', 'Địa chỉ', 'Lưu ký (x)'];
 const lkVal = v => /^(x|1|v|✓|✔|có|co|true|yes|đã|da|đã lưu ký|da luu ky|lk)$/i.test(String(v == null ? '' : v).trim()) ? 'x' : '';
+// biểu tượng lưu ký: ô xanh "✔ LK" = đã lưu ký; ô xám viền "LK" gạch = chưa lưu ký
+const lkIcon = on => on ? '<span class="lki on" title="Đã lưu ký">✔ LK</span>' : '<span class="lki" title="Chưa lưu ký">LK</span>';
 const digits = s => String(s == null ? '' : s).replace(/\D/g, '');
 
 // Thêm 4 cột J:M vào 02_CO_DONG nếu chưa có (cần sheet chưa khóa cứng)
@@ -50,9 +52,9 @@ async function showCD(row, onEdit) {
         ${kv('Số ĐKSH (CCCD / ID / Passport)', esc(v[9]) || '<span class="muted">—</span>')}
         ${kv('Số điện thoại', esc(v[10]) || '<span class="muted">—</span>')}
         ${kv('Địa chỉ', esc(v[11]) || '<span class="muted">—</span>')}
-        ${kv('Lưu ký', lk ? '<span class="chip ok">Đã lưu ký</span>' : '<span class="chip gray">Chưa lưu ký</span>')}
-        ${kv('CP có quyền biểu quyết', '<b>' + fmtN(v[3], 0) + '</b>')}
-        ${kv('CP dự họp / được đại diện', num(v[4]) > 0 ? '<b>' + fmtN(v[4], 0) + '</b>' : '<span class="muted">0</span>')}
+        ${kv('Lưu ký', lkIcon(lk) + (lk ? ' Đã lưu ký' : ' <span class="muted">Chưa lưu ký</span>'))}
+        ${kv('CP có quyền biểu quyết', '<span class="cpn">' + fmtN(v[3], 0) + '</span>')}
+        ${kv('CP dự họp / được đại diện', num(v[4]) > 0 ? '<span class="cpn">' + fmtN(v[4], 0) + '</span>' : '<span class="muted">0</span>')}
         ${kv('Hình thức tham dự', ht)}
         ${kv('Thứ tự tham dự', esc(v[8]))}
         ${kv('Kiểm tra dữ liệu', chk || '<span class="chip ok">OK</span>')}
@@ -138,11 +140,10 @@ page('codong', {
     $('cdCount').textContent = `${L.length} / ${this.rows.length} cổ đông – cuộn để xem hết, bấm vào dòng để xem chi tiết`;
     // danh sách gọn: chỉ thông tin cần khi đại hội (ĐKSH, số CP, đã dự họp); chi tiết xem trong form riêng
     $('cdList').innerHTML = L.map(x => `<div class="item cdi ${num(x.td) > 0 ? 'done' : ''}" data-r="${x.row}">
-      <label class="lk" title="Đã lưu ký"><input type="checkbox" data-lk="${x.row}" ${x.lk ? 'checked' : ''}> LK</label>
+      ${lkIcon(x.lk)}
       ${esc(x.stt)}. ${esc(x.ten)}
-      <small>ĐKSH ${x.dk ? esc(x.dk) : '<span class="muted">—</span>'} · <b>${fmtN(x.cp, 0)}</b> CP${num(x.td) > 0 ? ' · ✔ dự họp' : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('') || '<i class="muted pad">Không có dòng nào</i>';
-    $('cdList').querySelectorAll('.item').forEach(d => d.onclick = e => { if (!e.target.closest('.lk')) showCD(+d.dataset.r, r => this.edit(r)); });
-    $('cdList').querySelectorAll('input[data-lk]').forEach(c => c.onchange = () => this.setLk(+c.dataset.lk, c.checked, c));
+      <small>ĐKSH ${x.dk ? esc(x.dk) : '<span class="muted">—</span>'} · <span class="cpn">${fmtN(x.cp, 0)}</span> CP${num(x.td) > 0 ? ' · ✔ dự họp' : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('') || '<i class="muted pad">Không có dòng nào</i>';
+    $('cdList').querySelectorAll('.item').forEach(d => d.onclick = () => showCD(+d.dataset.r, r => this.edit(r)));
   },
   async setLk(row, on, box) {
     if (!requireUser() || !requireUnlocked()) { box.checked = !on; return; }
