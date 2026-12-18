@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.8.1';
+const APP_VER = '1.9.0';
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
 const SH = {
@@ -162,8 +162,15 @@ async function logNK(area, content, reason, file) {
     await write([[SH.NK, `B${row}:G${row}`, [[nowSerial(), S.user || '', area || '', content || '', reason || '', file || '']]]]);
   } catch (e) { console.warn('logNK', e); }
 }
+// ---- Kỳ này có bầu cử? (01_THONG_TIN!B15) – quyết định hiện/ẩn các màn bầu cử ----
+const BAU_OPTS = ['Có – bầu HĐQT và BKS', 'Chỉ bầu HĐQT', 'Chỉ bầu BKS', 'Không bầu cử'];
+const bauMode = v => { v = String(v == null ? '' : v); return v.startsWith('Không') ? 'none' : v.startsWith('Chỉ bầu HĐQT') ? 'hdqt' : v.startsWith('Chỉ bầu BKS') ? 'bks' : 'both'; };
+const BAU_PAGES = ['ungvien', 'phieu', 'kiemphieu', 'ketqua', 'bienban'];
+const pageOn = id => !(S.bau === 'none' && BAU_PAGES.includes(id));
+const bauHas = g => !S.bau || S.bau === 'both' || S.bau === g;          // g: 'hdqt' | 'bks'
 async function loadState() {
-  const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'] });
+  const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'], bau: [SH.TT, 'A15:B15'] });
+  S.bau = String(r.bau[0][0]).startsWith('Kỳ này có bầu') ? bauMode(r.bau[0][1]) : 'both';
   S.locked = r.st[0][0] === 'ĐÃ CHỐT';
   const b = $('lockBadge'); b.hidden = false;
   const ky = typeof KY === 'function' ? KY() : null, kh = typeof KHOA === 'function' ? KHOA() : null;
@@ -196,13 +203,14 @@ const MENU = [
 ];
 function page(id, def) { PAGES[id] = def; }
 function buildMenu() {
-  $('menu').innerHTML = MENU.map(([g, ids]) => `<h4>${esc(g)}</h4>` +
-    ids.filter(id => PAGES[id]).map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('')).join('');
+  $('menu').innerHTML = MENU.map(([g, ids]) => { const L = ids.filter(id => PAGES[id] && pageOn(id)); return L.length ? `<h4>${esc(g)}</h4>` +
+    L.map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('') : ''; }).join('') +
+    (S.bau === 'none' ? '<div class="small muted" style="padding:6px 8px">Kỳ này không bầu cử – các màn bầu cử đã ẩn (đổi ở Thiết lập đại hội, B15).</div>' : '');
   if (WIN) $('menu').insertAdjacentHTML('afterbegin', `<div class="brand">DHD Election Control<small>Kiểm soát Đại hội đồng cổ đông</small></div>`);
   $('menu').querySelectorAll('a').forEach(a => a.onclick = () => { if (!WIN) $('menu').hidden = true; show(a.dataset.p); });
 }
 // Thứ tự các bước (theo menu) để đi Trước/Sau; lịch sử để Quay lại
-const ORDER = () => MENU.flatMap(([, ids]) => ids).filter(id => PAGES[id]);
+const ORDER = () => MENU.flatMap(([, ids]) => ids).filter(id => PAGES[id] && pageOn(id));
 const groupOf = id => (MENU.find(([, ids]) => ids.includes(id)) || [''])[0];
 const HIST = [];
 function back() {
@@ -232,13 +240,14 @@ async function show(id, arg, isBack) {
   if (!isBack && S.page && (S.page !== id || arg !== S.arg)) {
     HIST.push([S.page, S.arg]); if (HIST.length > 30) HIST.shift();
   }
+  const v = $('view'); v.innerHTML = ''; msg('');
+  if (WIN) { try { await brPull(); } catch (e) { fail(e); } }
+  try { await loadState(); } catch (e) { fail(e); }
+  if (!pageOn(id)) { id = 'home'; arg = undefined; }   // màn bầu cử bị ẩn khi kỳ này không bầu
   S.page = id; S.arg = arg; S.pageObj = PAGES[id];
   $('ttl').textContent = PAGES[id].title;
   $('menu').hidden = !WIN;                 // cửa sổ lớn: menu luôn hiện bên trái
-  buildMenu(); buildNav(); msg('');
-  const v = $('view'); v.innerHTML = '';
-  if (WIN) { try { await brPull(); } catch (e) { fail(e); } }
-  try { await loadState(); } catch (e) { fail(e); }
+  buildMenu(); buildNav();
   try { await PAGES[id].mount(v, arg); } catch (e) { fail(e); }
   window.scrollTo(0, 0);
   syncSheet();

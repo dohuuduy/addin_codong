@@ -80,9 +80,12 @@ input[type=text], input[type=number], input[type=date], input[type=datetime-loca
 input[readonly] { background: #F2F2F2; }
 .scrollList { max-height: 55vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
 .scrollList .item:last-child { border-bottom: 0; }
-.cdi { position: relative; padding-right: 52px; }
-.cdi .lk { position: absolute; right: 6px; top: 6px; font-size: 11px; color: var(--green); display: flex; align-items: center; gap: 2px; cursor: pointer; }
-.cdi .lk input { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+.cdi { position: relative; padding-right: 58px; }
+.cdi .lki { position: absolute; right: 6px; top: 7px; }
+.lki { display: inline-block; font-size: 10px; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 3px; border: 1px dashed #bbb; color: #aaa; text-decoration: line-through; white-space: nowrap; }
+.lki.on { background: var(--green); border: 1px solid var(--green); color: #fff; text-decoration: none; }
+.cpn { color: var(--blue2); font-weight: 700; }
+body.win .lki { font-size: 11px; padding: 4px 7px; }
 label.chk { display: flex !important; align-items: center; gap: 6px; font-weight: 400 !important; padding: 6px 0; cursor: pointer; }
 label.chk input { width: 18px; height: 18px; }
 body.win .scrollList { max-height: 62vh; }
