@@ -14,9 +14,10 @@ const cleanNum = s => String(s == null ? '' : s).replace(/[.\s,]/g, '');
 page('kiemphieu', {
   title: 'Kiểm phiếu',
   async mount(el, arg) {
-    this.mode = KP_MODES[arg] ? arg : (this.mode || 'hdqt');
+    const ok = Object.keys(KP_MODES).filter(k => bauHas(k === 'hdqt' || k === 'blh' ? 'hdqt' : 'bks'));   // theo "Kỳ này có bầu"
+    this.mode = ok.includes(arg) ? arg : (ok.includes(this.mode) ? this.mode : ok[0]);
     el.innerHTML = `
-      <div class="seg" id="kpM">${Object.keys(KP_MODES).map(k => `<button data-m="${k}">${KP_MODES[k].label}</button>`).join('')}</div>
+      <div class="seg" id="kpM">${ok.map(k => `<button data-m="${k}">${KP_MODES[k].label}</button>`).join('')}</div>
       <div id="kpTop" class="small"></div>
       <div class="card" id="kpForm">
         <div class="row"><input id="kpNo" class="big" inputmode="numeric" placeholder="Số phiếu → Enter" autocomplete="off"><button class="btn auto" id="kpFind">Tìm</button></div>
