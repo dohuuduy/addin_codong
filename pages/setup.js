@@ -124,7 +124,7 @@ page('setup', {
     el.innerHTML = `<div class="small muted">Ghi vào sheet 01_THONG_TIN. Ô viền cam = đã sửa, chưa lưu.</div>
       <div id="stForm"></div>
       <div class="sticky-actions"><button class="btn primary" id="stSave">LƯU THIẾT LẬP</button><button class="btn auto" id="stGo">Mở sheet</button></div>`;
-    $('stSave').onclick = () => this.save();
+    $('stSave').onclick = () => busy($('stSave'), 'Đang lưu…', () => this.save());
     $('stGo').onclick = () => go(SH.TT, 'B4');
     await this.load();
   },
@@ -139,7 +139,7 @@ page('setup', {
       else html += `</div><h3>${esc(g)}</h3><div>`;
       for (const f of fs) {
         if (f[0] > 56 && !kyOk) continue;                                   // file chưa có khối dòng 58–66
-        const row = f[0], v = r.a[row - 1][1], lab = f[2] || r.a[row - 1][0], hint = r.a[row - 1][2];
+        const row = f[0], v = r.a[row - 1][1], lab = (f[1] === 'text' && f[2]) || r.a[row - 1][0], hint = r.a[row - 1][2];
         this.vals[row] = v;
         let inp;
         if (f[1] === 'sel') inp = `<select data-r="${row}">${selOpts(f[2], v)}</select>`;

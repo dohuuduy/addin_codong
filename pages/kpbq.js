@@ -1,5 +1,6 @@
 /* Kiểm phiếu biểu quyết tờ trình – 16_KP_TO_TRINH (mỗi tờ phiếu 1 dòng) */
 const BQ_OPTS = [[1, 'Đồng ý', 'ok'], [2, 'Không đồng ý', 'err'], [3, 'Không ý kiến', 'gray'], ['X', 'Không hợp lệ', 'warn']];
+const YK = { '1': ['y1', '✓', 'Đồng ý'], '2': ['y2', '✗', 'Không đồng ý'], '3': ['y3', '○', 'Không ý kiến'], X: ['yx', '⚠', 'Không hợp lệ'], '-': ['yo', '⊘', 'Không tính (lợi ích liên quan)'], _: ['ye', '·', 'Để trống'], '?': ['yx', '?', 'Giá trị lạ'] };
 const bqNo = v => { if (isNum(v)) return Math.round(v); const m = String(v || '').match(/\d+/); return m ? Number(m[0]) : null; };
 const bqVal = v => v === '' || v == null ? undefined : String(v).toUpperCase() === 'X' ? 'X' : String(v).trim() === '-' ? '-' : +v;
 
@@ -14,6 +15,7 @@ page('kpbq', {
       </div>
       <h3>Danh sách phiếu biểu quyết</h3>
       <div class="seg" id="bqF" style="margin-bottom:6px"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa nhập</button><button data-f="da">Đã nhập</button><button data-f="err">Phiếu lỗi</button></div>
+      <div class="yklg">Ý kiến: <span class="yk y1"><i>1</i>✓</span> Đồng ý <span class="yk y2"><i>1</i>✗</span> Không đồng ý <span class="yk y3"><i>1</i>○</span> Không ý kiến <span class="yk yx"><i>1</i>⚠</span> Không hợp lệ <span class="yk yo"><i>1</i>⊘</span> Không tính · số nhỏ = tờ trình</div>
       <div id="bqBulk"></div>
       <div id="bqList"></div>`;
     this.f = 'all'; this.sel = new Set();
@@ -44,7 +46,7 @@ page('kpbq', {
     const L = [];
     r.dk.forEach(d => { const m = /^HĐ-(\d+)$/.exec(String(d[5])); if (m) { const n = +m[1], ex = byN.get(n); L.push({ n, ten: d[2], cp: num(d[4]), ex, st: ex ? ex.v[38] : '' }); byN.delete(n); } });
     byN.forEach(ex => L.push({ n: ex.n, ten: ex.v[3], cp: num(ex.v[4]), ex, st: ex.v[38] }));
-    L.forEach(x => { x.key = norm(x.ten + ' ' + x.n); x.yk = x.ex ? this.tts.map(t => `${t.n}:${x.ex.v[4 + t.n] === '' ? '–' : x.ex.v[4 + t.n]}`).join(' ') : ''; });
+    L.forEach(x => { x.key = norm(x.ten + ' ' + x.n); x.ykv = x.ex ? this.tts.map(t => x.ex.v[4 + t.n]) : null; x.yk = x.ykv ? x.ykv.map(v => v === '' ? '_' : v).join('') : ''; });
     this.all = L;
     [...this.sel].forEach(n => { if (!L.some(x => x.n === n)) this.sel.delete(n); });
     const st = r.top[0][0], err = num(r.top[0][4]);
@@ -72,11 +74,17 @@ page('kpbq', {
         { k: 'n', label: 'Số phiếu', n: true, html: x => `<b>BQ-${pad4(x.n)}</b>` },
         { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) },
         { k: 'cp', label: 'CP', n: true, html: x => fmtN(x.cp, 0) },
-        { k: 'yk', label: 'Ý kiến', html: x => `<small>${esc(x.yk)}</small>` },
+        { k: 'yk', label: 'Ý kiến từng tờ trình', html: x => this.ykHtml(x) },
         { k: 'st', label: 'Trạng thái', sv: x => x.ex ? x.st : '~', html: x => x.ex ? chip(x.st) : '<span class="muted small">chưa nhập</span>' }
       ]
     });
     this.renderBulk();
+  },
+  // v1.19: ý kiến từng tờ trình thành huy hiệu màu: số tờ trình + ký hiệu (✓ đồng ý, ✗ không đồng ý, ○ không ý kiến, ⚠ không hợp lệ, ⊘ không tính)
+  ykHtml(x) {
+    if (!x.ykv) return '<span class="muted small">—</span>';
+    return '<div class="yks">' + this.tts.map((t, i) => { const v = String(x.ykv[i] ?? '').trim().toUpperCase(), d = YK[v] || (v === '' ? YK._ : YK['?']);
+      return `<span class="yk ${d[0]}" title="Tờ trình số ${t.n}: ${v === '' && this.blankAs(t) ? 'để trống → ' + this.blankAs(t) : d[2]}"><i>${t.n}</i>${d[1]}</span>`; }).join('') + '</div>';
   },
   // thanh ghi hàng loạt cho các phiếu đã tích chọn
   renderBulk() {

@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.18.0';
+const APP_VER = '1.19.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -111,6 +111,24 @@ function msg(t, c) {
   const m = $('msg'); clearTimeout(msgTimer);
   m.className = c || ''; m.textContent = t || '';
   if (t && (c === 'ok' || c === 'info')) msgTimer = setTimeout(() => { m.textContent = ''; m.className = ''; }, 7000);
+  toast(t, c);
+}
+// v1.19: thông báo nổi phía trên thanh bước – chỉ hiện khi dòng thông báo #msg đang khuất (đã cuộn xuống)
+let toastTimer = null;
+function toast(t, c) {
+  let el = document.getElementById('toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; el.onclick = () => el.classList.remove('on'); document.body.appendChild(el); }
+  clearTimeout(toastTimer);
+  const m = $('msg'), r = m.getBoundingClientRect(), hdr = (document.getElementById('hdr') || m).getBoundingClientRect().bottom;
+  if (!t || (r.top >= hdr && r.bottom <= innerHeight)) { el.classList.remove('on'); return; }   // #msg đang thấy → không cần
+  el.className = (c || 'info') + ' on'; el.textContent = ({ ok: '✔ ', err: '✖ ', warn: '⚠ ' }[c] || '') + t;
+  toastTimer = setTimeout(() => el.classList.remove('on'), c === 'err' ? 9000 : c === 'warn' ? 7000 : 4000);
+}
+// v1.19: nút đang chạy lệnh – khóa nút, đổi chữ, trả lại khi xong
+async function busy(btn, text, fn) {
+  if (!btn || btn.classList.contains('busy')) return fn();
+  const old = btn.innerHTML; btn.classList.add('busy'); btn.disabled = true; btn.innerHTML = '⏳ ' + (text || 'Đang xử lý…');
+  try { return await fn(); } finally { btn.classList.remove('busy'); btn.disabled = false; btn.innerHTML = old; }
 }
 function fail(e) {
   console.error(e);
@@ -504,7 +522,7 @@ function sortTable(host, o) {
     o.cols.map(c => `<th data-k="${c.k}" class="${c.n ? 'n ' : ''}srt${st[0] === c.k ? ' on' : ''}" title="Bấm để sắp xếp">${esc(c.label)}${st[0] === c.k ? (st[1] > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') +
     `</tr></thead><tbody>${L.map(r => { const k = o.key(r); return `<tr class="click${ck && ck.has(k) ? ' sel' : ''}${o.rowCls ? ' ' + o.rowCls(r) : ''}" data-key="${esc(k)}">${ck ? `<td class="ckc"><input type="checkbox" data-ck="${esc(k)}" ${ck.has(k) ? 'checked' : ''}></td>` : ''}` +
       o.cols.map(c => `<td${c.n ? ' class="n"' : ''}>${c.html ? c.html(r) : esc(r[c.k] == null ? '' : r[c.k])}</td>`).join('') + '</tr>'; }).join('')}</tbody></table></div>` +
-    `<div class="small muted row" style="margin-top:2px"><span>${all.length > lim ? `Hiện ${lim} / ${all.length} dòng` : `${all.length} dòng`}${ck && ck.size ? ` · <b>đã chọn ${ck.size}</b>` : ''}</span>${all.length > lim ? '<button class="btn auto" data-more>Hiện thêm</button>' : ''}</div>`;
+    `<div class="small muted row" style="margin-top:2px"><span>${all.length > lim ? `Hiện ${lim} / ${all.length} dòng` : `${all.length} dòng`}${ck && ck.size ? ` · <b>đã chọn ${ck.size}</b>` : ''}</span>${all.length > lim ? '<button class="btn auto mini" data-more title="Cuộn xuống cuối danh sách cũng tự hiện thêm">Hiện thêm</button>' : ''}</div>`;
   const map = new Map(all.map(r => [String(o.key(r)), r]));
   host.querySelectorAll('th.srt').forEach(th => th.onclick = () => {
     const k = th.dataset.k; SORT_ST[o.id] = st[0] === k ? [k, -st[1]] : [k, 1];
@@ -517,5 +535,14 @@ function sortTable(host, o) {
     host.querySelectorAll('input[data-ck]').forEach(c => c.onchange = () => { const r = map.get(c.dataset.ck), k = o.key(r); if (c.checked) ck.add(k); else ck.delete(k); done(); });
     const a = host.querySelector('input[data-all]'); if (a) a.onchange = () => { L.forEach(r => a.checked ? ck.add(o.key(r)) : ck.delete(o.key(r))); done(); };
   }
-  const m = host.querySelector('[data-more]'); if (m) m.onclick = () => { o.shown = lim + 300; sortTable(host, o); };
+  // v1.19: cuộn gần hết danh sách → tự hiện thêm 300 dòng (giữ nguyên vị trí cuộn); nút "Hiện thêm" còn để dự phòng
+  const more = () => { const w0 = host.querySelector('.stwrap'), top = w0 ? w0.scrollTop : 0; o.shown = lim + 300; sortTable(host, o); const w1 = host.querySelector('.stwrap'); if (w1) w1.scrollTop = top; };
+  const m = host.querySelector('[data-more]'); if (m) m.onclick = more;
+  if (all.length > lim) {
+    const w = host.querySelector('.stwrap'), sen = document.createElement('div'); sen.className = 'st-sen'; sen.style.height = '1px';
+    w.appendChild(sen);
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && host.contains(sen)) { io.disconnect(); more(); } },
+      { root: w.scrollHeight > w.clientHeight + 4 ? w : null, rootMargin: '0px 0px 240px 0px' });
+    io.observe(sen);
+  }
 }

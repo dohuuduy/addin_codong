@@ -504,3 +504,53 @@ body.win #pager .pgb { font-size: 13px; }
 .stsub { border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px 2px; margin: 6px 0 10px; background: #FBFDFF; }
 .stsub h4 { margin: 2px 0 8px; font-size: 12px; color: var(--blue); text-transform: uppercase; letter-spacing: .4px; grid-column: 1 / -1; }
 #pager .pgb { max-width: 340px; width: 100%; } #pager .pgb.nx { justify-self: end; }
+
+/* v1.19: cửa sổ lớn – nhãn cố định 2 dòng, đáy nhãn thẳng hàng → các ô nhập trên cùng một hàng thẳng nhau */
+body.win .field { display: flex; flex-direction: column; }
+body.win #view div:not(.row):has(> .field) > .field > label:first-child { min-height: 2.7em; display: flex; align-items: flex-end; flex-wrap: wrap; gap: 0 4px; line-height: 1.3; }
+body.win #view div:not(.row):has(> .field) > .field > label.chk:first-child { min-height: 0; }
+body.win .field > input, body.win .field > select { height: 38px; }
+body.win .field .hint { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+body.win .field .hint:hover { -webkit-line-clamp: unset; }
+body.win #view div:not(.row):has(> .field) { align-items: start; row-gap: 4px; }
+
+/* v1.19: nút bước dạng mũi tên */
+#pager .pgb { border: 0; border-radius: 0; height: 30px; background: #E2E8F0; color: var(--text); padding: 0 14px 0 20px;
+  clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); }
+#pager .pgb:hover { background: #CBD5E1; color: var(--blue); }
+#pager .pgb.nx { padding: 0 20px 0 14px; clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+  background: linear-gradient(90deg, #2A6FC9, #1D5FB4); color: #fff; }
+#pager .pgb.nx:hover { background: #1A55A1; color: #fff; }
+#pager .pgc { border-radius: 4px; clip-path: polygon(8px 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 8px 100%, 0 50%); padding: 0 16px; }
+
+/* v1.19: thông báo nổi (khi dòng thông báo phía trên đang khuất) */
+#toast { position: fixed; left: 50%; transform: translateX(-50%) translateY(20px); bottom: calc(var(--pgh) + 12px); z-index: 60; max-width: min(92vw, 560px);
+  padding: 9px 14px; border-radius: 8px; font-size: 13px; font-weight: 600; box-shadow: 0 6px 20px rgba(15,23,42,.25); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; white-space: pre-line; }
+#toast.on { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; cursor: pointer; }
+#toast.ok { background: #15803D; color: #fff; } #toast.err { background: #B91C1C; color: #fff; }
+#toast.warn { background: #B45309; color: #fff; } #toast.info { background: #1E3A8A; color: #fff; }
+body.win #toast { left: calc(50% + 125px); }
+.btn.busy { opacity: .75; cursor: progress; }
+
+/* v1.19: ý kiến biểu quyết dạng huy hiệu màu */
+.yks { display: flex; flex-wrap: wrap; gap: 3px; }
+.yk { display: inline-flex; align-items: center; gap: 2px; min-width: 34px; justify-content: center; padding: 1px 5px; border-radius: 10px; font-size: 11px; font-weight: 700; line-height: 1.5; border: 1px solid transparent; white-space: nowrap; }
+.yk i { font-style: normal; font-weight: 600; opacity: .7; font-size: 10px; }
+.yk.y1 { background: #DCFCE7; color: #166534; border-color: #86EFAC; }
+.yk.y2 { background: #FEE2E2; color: #991B1B; border-color: #FCA5A5; }
+.yk.y3 { background: #F1F5F9; color: #475569; border-color: #CBD5E1; }
+.yk.yx { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.yk.yo { background: #fff; color: #94A3B8; border: 1px dashed #CBD5E1; }
+.yk.ye { background: #fff; color: #CBD5E1; border: 1px dotted #E2E8F0; }
+.yklg { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 11px; color: var(--mute); margin: 2px 0 6px; }/* v1.19: subgrid – nhãn / ô nhập / ghi chú của các ô cùng hàng dùng chung hàng lưới → ô nhập luôn thẳng hàng dù nhãn dài 1, 2 hay 3 dòng */
+@supports (grid-template-rows: subgrid) {
+  body.win #view div:not(.row):has(> .field) { row-gap: 0; }
+  body.win #view div:not(.row):has(> .field) > .field { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 4px; margin: 6px 0 12px; }
+  body.win #view div:not(.row):has(> .field) > .field > label:first-child { min-height: 0; align-self: end; }
+  body.win #view div:not(.row):has(> .field) > .field > :nth-child(2) { align-self: start; }
+}
+#toast { bottom: calc(var(--pgh) + 64px); }
+/* mũi tên rõ hơn: đầu nhọn 18px + đuôi khuyết 10px (dạng bước quy trình) */
+#pager .pgb { height: 32px; padding: 0 22px 0 26px; clip-path: polygon(18px 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 18px 100%, 0 50%); }
+#pager .pgb.nx { padding: 0 26px 0 22px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 10px 50%); }
+#pager .pgc { height: 32px; padding: 0 20px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 10px 50%); border-radius: 0; background: #DBEAFE; }
