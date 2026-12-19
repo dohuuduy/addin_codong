@@ -73,13 +73,16 @@ async function wordData() {
   try {
     const ex = await sheetsExist([SH.TTR]);
     if (ex[SH.TTR]) {
-      const t = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:R35'], b11: [SH.TT, 'B11'] });
-      const loaiTru = v => num(t.b11[0][0]) - num(v[6]);   // CP loại khỏi mẫu số = phiếu "Không tính" (lợi ích liên quan) + nhập tay cột F
+      const t = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:U35'], l3: [SH.TTR, 'L3'], b11: [SH.TT, 'B11'] });
+      const chotOn = String(t.l3[0][0]).startsWith('Có');
+      const goc = v => (chotOn && num(v[19]) > 0) ? num(v[19]) : num(t.b11[0][0]);   // mẫu số gốc: số đã chốt lúc biểu quyết hoặc CP dự họp
+      const loaiTru = v => goc(v) - num(v[6]);   // CP loại khỏi mẫu số = phiếu "Không tính" (lợi ích liên quan) + nhập tay cột F
       const [, , e3, , , , i3] = t.top[0], [, , e4, , g4, , i4] = t.top[1];
       D.tt_so_phieu = N(e3); D.tt_so_phieu_hop_le = N(e4); D.tt_so_thong_qua = g4; D.tt_ban_nhap = i3 === true ? '' : 'BẢN NHÁP – ' + i4;
       D.to_trinh = t.t.filter(v => v[1] !== '').map(v => ({
         so: v[0], noi_dung: v[1], loai: v[2], nguong: `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`,
         mau_so: N(v[6]), cp_loai_tru: loaiTru(v) > 0 ? N(loaiTru(v)) : '',
+        mau_so_chot: chotOn && num(v[19]) > 0 ? N(v[19]) : '', chot_luc: chotOn && num(v[19]) > 0 ? fmtDT(v[20]) : '',
         dong_y: N(v[7]), tl_dong_y: P(v[8]), khong_dong_y: N(v[9]), tl_khong_dong_y: P(v[10]),
         khong_y_kien: N(v[11]), tl_khong_y_kien: P(v[12]), khong_hop_le: N(v[13]), tl_khong_hop_le: P(v[14]),
         khong_bieu_quyet: N(v[15]), tl_khong_bieu_quyet: P(v[16]), ket_qua: v[17]

@@ -9,9 +9,11 @@ page('totrinh', {
   async load() {
     const ex = await sheetsExist([SH.TTR, SH.KBQ]);
     if (!ex[SH.TTR] || !ex[SH.KBQ]) return this.renderInit();
-    if (!this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: thêm lựa chọn "Không tính" (cổ đông có lợi ích liên quan). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
-    const r = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:R35'], am: [SH.KBQ, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`], b11: [SH.TT, 'B11'] });
+    if (!this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: chốt mẫu số lúc biểu quyết, cách tính phiếu để trống, chỉ nhập ý kiến ít (phần còn lại tự tính). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
+    const r = await read({ top: [SH.TTR, 'C3:I4'], opt: [SH.TTR, 'L3:L4'], t: [SH.TTR, 'A6:U35'], am: [SH.KBQ, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`], b11: [SH.TT, 'B11'] });
     this.r = r;
+    this.chotOn = r.opt[0][0] !== TT_CHOT[1];
+    this.base = v => (this.chotOn && num(v[19]) > 0) ? num(v[19]) : num(r.b11[0][0]);   // mẫu số gốc trước khi trừ
     this.list = r.t.map((v, i) => ({ n: i + 1, row: 6 + i, v })).filter(x => x.v[1] !== '');
     // số phiếu đã ghi ý kiến cho từng tờ trình
     this.used = n => r.am.filter(row => row[n - 1] !== '' && row[n - 1] != null).length;
@@ -25,6 +27,18 @@ page('totrinh', {
         <div class="kpi"><b>${esc(g4)}</b><span>thông qua</span></div>
       </div>
       <div class="row" style="margin-top:6px"><button class="btn blue" id="ttGoKp">Kiểm phiếu biểu quyết ›</button><button class="btn auto" id="ttSheet">Sheet</button></div>
+      <h3>Cách tính</h3>
+      <div class="card">
+        <div class="field"><label>Chốt mẫu số lúc biểu quyết <span class="muted small">(L3)</span></label><select id="ttOptChot">${selOpts(TT_CHOT, r.opt[0][0] || TT_CHOT[0])}</select>
+          <span class="hint">Có: bấm "Chốt mẫu số" lúc bắt đầu biểu quyết – người đến sau không tính vào mẫu số. Không: mẫu số luôn = CP dự họp hiện tại (${fmtN(r.b11[0][0], 0)}).</span></div>
+        <div class="field"><label>Phiếu để trống một tờ trình <span class="muted small">(L4)</span></label><select id="ttOptTrong">${selOpts(TT_TRONG, r.opt[1][0] || TT_TRONG[0])}</select>
+          <span class="hint">Theo Quy chế đại hội. Tờ trình có chọn "Phần còn lại" thì ô trống tính vào phần còn lại.</span></div>
+        <button class="btn blue" id="ttOptSave">Lưu cách tính</button>
+        ${this.chotOn ? `<div class="row" style="margin-top:8px"><button class="btn primary" id="ttChotAll">Chốt mẫu số các tờ trình chưa chốt (${fmtN(r.b11[0][0], 0)} CP)</button></div>` : ''}
+        <div class="field" style="margin-top:8px"><label>Chọn nhanh "Phần còn lại tính là" cho tất cả tờ trình</label>
+          <div class="row"><button class="btn auto" data-cl="${TT_CONLAI[0]}">Đồng ý</button><button class="btn auto" data-cl="${TT_CONLAI[1]}">Không đồng ý</button><button class="btn auto" data-cl="${TT_CONLAI[2]}">Không ý kiến</button><button class="btn auto" data-cl="">Bỏ chọn (nhập đủ)</button></div>
+          <span class="hint">Chỉ nhập phiếu thuộc các ý kiến ít; phiếu không nhập tự tính vào ý kiến đã chọn. Đổi riêng từng tờ trình ở phần Danh sách.</span></div>
+      </div>
       <h3>Kết quả từng tờ trình</h3><div id="ttRes"></div>
       <h3>Danh sách tờ trình</h3><div id="ttList"></div>
       <div class="card" id="ttForm"></div>
@@ -37,6 +51,9 @@ page('totrinh', {
     $('ttSheet').onclick = () => go(SH.TTR, 'B6');
     $('ttWord').onclick = () => show('word');
     $('ttEndSave').onclick = () => this.saveEnd();
+    $('ttOptSave').onclick = () => this.saveOpt();
+    if ($('ttChotAll')) $('ttChotAll').onclick = () => this.chot(this.list.filter(x => !(num(x.v[19]) > 0)).map(x => x.n));
+    $('ttBody').querySelectorAll('[data-cl]').forEach(b => b.onclick = () => this.setConLai(this.list.map(x => x.n), b.dataset.cl));
     this.renderRes(); this.renderList(); this.renderForm(this.editN || null);
   },
   renderInit() {
@@ -61,7 +78,7 @@ page('totrinh', {
   renderRes() {
     const L = this.list;
     $('ttRes').innerHTML = L.length ? L.map(x => {
-      const v = x.v, lq = num(this.r.b11[0][0]) - num(v[5]) - num(v[6]), need = v[3] === '' ? '?' : `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`;
+      const v = x.v, lq = this.base(v) - num(v[5]) - num(v[6]), need = v[3] === '' ? '?' : `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`;
       return `<div class="item"><b>Tờ trình số ${x.n}</b> ${chip(v[17])}<br><small>${esc(v[1])}</small>
         <table class="t small" style="margin-top:4px">
           <tr><td>Đồng ý</td><td class="n">${fmtN(v[7], 0)}</td><td class="n"><b>${fmtP(v[8])}</b></td></tr>
@@ -70,13 +87,14 @@ page('totrinh', {
           <tr><td>Không hợp lệ</td><td class="n">${fmtN(v[13], 0)}</td><td class="n">${fmtP(v[14])}</td></tr>
           <tr><td>Không biểu quyết / chưa thu</td><td class="n">${fmtN(v[15], 0)}</td><td class="n">${fmtP(v[16])}</td></tr>
         </table>
-        <small class="muted">${esc(v[2])} · cần ${need} · mẫu số ${fmtN(v[6], 0)} CP${lq > 0 ? ` · đã trừ ${fmtN(lq, 0)} CP phiếu "Không tính" (lợi ích liên quan)` : ''}${num(v[5]) ? ` · trừ thêm ${fmtN(v[5], 0)} CP nhập tay` : ''}</small></div>`;
+        <small class="muted">${esc(v[2])} · cần ${need} · mẫu số ${fmtN(v[6], 0)} CP${lq > 0 ? ` · đã trừ ${fmtN(lq, 0)} CP phiếu "Không tính" (lợi ích liên quan)` : ''}${num(v[5]) ? ` · trừ thêm ${fmtN(v[5], 0)} CP nhập tay` : ''}
+        <br>${this.chotOn ? (num(v[19]) > 0 ? `Mẫu số đã chốt ${fmtN(v[19], 0)} CP lúc ${fmtDT(v[20])}` : '<b>Chưa chốt mẫu số</b> – đang dùng CP dự họp hiện tại') : 'Mẫu số theo CP dự họp hiện tại'}${v[18] ? ` · phần còn lại tính là <b>${esc(v[18])}</b>` : ''}</small></div>`;
     }).join('') : '<div class="small muted">Chưa có tờ trình.</div>';
   },
   renderList() {
     const L = this.list;
     $('ttList').innerHTML = (L.length ? L.map(x => `<div class="item" data-n="${x.n}"><b>Số ${x.n}.</b> ${esc(x.v[1])}
-      <small>${esc(x.v[2])} · ${esc(x.v[4])} ${fmtP(x.v[3], 0)}${num(x.v[5]) ? ' · trừ ' + fmtN(x.v[5], 0) + ' CP' : ''} · ${this.used(x.n)} phiếu đã ghi</small></div>`).join('') : '')
+      <small>${esc(x.v[2])} · ${esc(x.v[4])} ${fmtP(x.v[3], 0)}${num(x.v[5]) ? ' · trừ ' + fmtN(x.v[5], 0) + ' CP' : ''}${x.v[18] ? ' · còn lại = ' + esc(x.v[18]) : ''}${this.chotOn && num(x.v[19]) > 0 ? ' · đã chốt mẫu số' : ''} · ${this.used(x.n)} phiếu đã ghi</small></div>`).join('') : '')
       + (L.length < TT_MAX ? '<button class="btn" id="ttAdd">+ Thêm tờ trình</button>' : '');
     $('ttList').querySelectorAll('.item').forEach(d => d.onclick = () => { this.renderForm(+d.dataset.n); $('ttForm').scrollIntoView(); });
     if ($('ttAdd')) $('ttAdd').onclick = () => { this.renderForm(this.list.length + 1); $('ttForm').scrollIntoView(); };
@@ -95,6 +113,10 @@ page('totrinh', {
       <div class="row"><div class="field" style="flex:1"><label>Tỷ lệ thông qua (%)</label><input id="ttD" type="number" min="0" max="100" step="0.01" value="${v[3] === '' ? '' : +(num(v[3]) * 100).toFixed(4)}"></div>
         <div class="field" style="flex:1"><label>So sánh</label><select id="ttE"><option value=">"${v[4] === '>' ? ' selected' : ''}>&gt; (trên)</option><option value="≥"${v[4] === '≥' ? ' selected' : ''}>≥ (từ … trở lên)</option></select></div></div>
       <div class="field"><label>CP không được biểu quyết nhập thêm – thường để trống</label><span class="hint">Cổ đông có lợi ích liên quan: tích "Không tính" ngay trên phiếu ở màn Kiểm phiếu biểu quyết – mẫu số tự trừ. Ô này chỉ dùng cho CP không có phiếu (nếu Ban kiểm phiếu yêu cầu).</span><input id="ttF" type="number" min="0" step="1" value="${esc(v[5])}"></div>
+      <div class="field"><label>Phần còn lại tính là <span class="muted small">(chỉ nhập phiếu thuộc ý kiến ít)</span></label><select id="ttS"><option value="">— Không dùng (nhập đủ mọi phiếu) —</option>${TT_CONLAI.map(o => `<option${v[18] === o ? ' selected' : ''}>${o}</option>`).join('')}</select></div>
+      ${x && this.chotOn ? `<div class="field"><label>Mẫu số đã chốt</label><div class="row">${num(v[19]) > 0
+        ? `<span class="small" style="flex:1">${fmtN(v[19], 0)} CP lúc ${fmtDT(v[20])}</span><button class="btn auto" id="ttUnchot">Bỏ chốt</button>`
+        : `<span class="small" style="flex:1">Chưa chốt</span><button class="btn auto" id="ttChot1">Chốt ngay (${fmtN(this.r.b11[0][0], 0)} CP)</button>`}</div></div>` : ''}
       <div class="row"><button class="btn primary" id="ttSave">Lưu tờ trình</button><button class="btn auto" id="ttCancel">Đóng</button>
         ${x && isLast ? '<button class="btn danger auto" id="ttDel">Xóa</button>' : ''}</div>
       ${x && !isLast ? '<div class="small muted">Chỉ xóa được tờ trình cuối cùng (để giữ nguyên số thứ tự và cột phiếu).</div>' : ''}`;
@@ -102,6 +124,47 @@ page('totrinh', {
     $('ttSave').onclick = () => this.save(n);
     $('ttCancel').onclick = () => this.renderForm(null);
     if ($('ttDel')) $('ttDel').onclick = () => this.del(n);
+    if ($('ttChot1')) $('ttChot1').onclick = () => this.chot([n]);
+    if ($('ttUnchot')) $('ttUnchot').onclick = () => this.unchot(n);
+  },
+  async saveOpt() {
+    if (!requireUser() || !requireUnlocked()) return;
+    const a = $('ttOptChot').value, b = $('ttOptTrong').value;
+    try {
+      await write([[SH.TTR, 'L3:L4', [[a], [b]]]]);
+      await logNK('15_TO_TRINH!L3:L4', `Cách tính tờ trình: chốt mẫu số = ${a}; phiếu để trống = ${b}`);
+      msg('Đã lưu cách tính.', 'ok'); await this.load();
+    } catch (e) { fail(e); }
+  },
+  // chốt mẫu số = CP dự họp hiện tại (01_THONG_TIN!B11) cho các tờ trình ns
+  async chot(ns) {
+    if (!requireUser() || !requireUnlocked()) return;
+    if (!ns.length) return msg('Các tờ trình đều đã chốt mẫu số.', 'info');
+    const b11 = num(this.r.b11[0][0]), t = nowSerial();
+    if (!(b11 > 0)) return msg('Chưa có CP dự họp (01_THONG_TIN!B11) – check-in trước khi chốt.', 'err');
+    try {
+      await write(ns.map(n => [SH.TTR, `T${5 + n}:U${5 + n}`, [[b11, t]]]));
+      await logNK('15_TO_TRINH!T:U', `Chốt mẫu số ${fmtN(b11, 0)} CP cho tờ trình số ${ns.join(', ')}`);
+      msg(`Đã chốt mẫu số ${fmtN(b11, 0)} CP cho tờ trình số ${ns.join(', ')}. Nhớ Lưu (Ctrl+S).`, 'ok'); await this.load();
+    } catch (e) { fail(e); }
+  },
+  async unchot(n) {
+    if (!requireUser() || !requireUnlocked()) return;
+    if (!confirm2($('ttUnchot'), 'Bấm lại để bỏ chốt')) return;
+    try {
+      await write([[SH.TTR, `T${5 + n}:U${5 + n}`, [['', '']]]]);
+      await logNK(`15_TO_TRINH!T${5 + n}`, `Bỏ chốt mẫu số tờ trình số ${n}`);
+      msg('Đã bỏ chốt – mẫu số theo CP dự họp hiện tại.', 'ok'); await this.load();
+    } catch (e) { fail(e); }
+  },
+  async setConLai(ns, val) {
+    if (!requireUser() || !requireUnlocked()) return;
+    if (!ns.length) return msg('Chưa có tờ trình.', 'info');
+    try {
+      await write(ns.map(n => [SH.TTR, `S${5 + n}`, [[val]]]));
+      await logNK('15_TO_TRINH!S', `Phần còn lại tính là "${val || 'không dùng'}" cho tờ trình số ${ns.join(', ')}`);
+      msg(val ? `Tất cả tờ trình: phần còn lại tính là ${val}.` : 'Đã bỏ chọn – nhập đủ mọi phiếu.', 'ok'); await this.load();
+    } catch (e) { fail(e); }
   },
   async save(n) {
     if (!requireUser() || !requireUnlocked()) return;
@@ -111,7 +174,7 @@ page('totrinh', {
     if (F !== '' && !(Number.isInteger(+F) && +F >= 0)) return msg('CP không được biểu quyết phải là số nguyên ≥ 0.', 'err');
     const row = 5 + n;
     try {
-      await write([[SH.TTR, `B${row}:F${row}`, [[B, $('ttC').value, +D / 100, $('ttE').value, F === '' ? '' : +F]]]]);
+      await write([[SH.TTR, `B${row}:F${row}`, [[B, $('ttC').value, +D / 100, $('ttE').value, F === '' ? '' : +F]]], [SH.TTR, `S${row}`, [[$('ttS').value]]]]);
       await logNK(`15_TO_TRINH!B${row}:F${row}`, `${this.list.find(t => t.n === n) ? 'Sửa' : 'Thêm'} tờ trình số ${n}: ${B.slice(0, 60)}`);
       this.editN = null; msg(`Đã lưu tờ trình số ${n}.`, 'ok'); await this.load();
     } catch (e) { fail(e); }
@@ -123,7 +186,7 @@ page('totrinh', {
     if (!confirm2($('ttDel'), 'Bấm lại để xóa')) return;
     const row = 5 + n;
     try {
-      await write([[SH.TTR, `B${row}:F${row}`, [['', '', '', '', '']]]]);
+      await write([[SH.TTR, `B${row}:F${row}`, [['', '', '', '', '']]], [SH.TTR, `S${row}:U${row}`, [['', '', '']]]]);
       await logNK(`15_TO_TRINH!B${row}`, `Xóa tờ trình số ${n}`);
       this.editN = null; msg('Đã xóa.', 'ok'); await this.load();
     } catch (e) { fail(e); }

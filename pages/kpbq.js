@@ -27,10 +27,13 @@ page('kpbq', {
       $('bqTop').innerHTML = '<div class="banner warn">Chưa có sheet tờ trình. Vào "Tờ trình & kết quả" để tạo và nhập tờ trình trước.</div><button class="btn blue" id="bqGoTT">Tờ trình & kết quả ›</button>';
       $('bqGoTT').onclick = () => show('totrinh'); this.ready = false; return;
     }
-    if (!quiet && !this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: thêm lựa chọn "Không tính" (cổ đông có lợi ích liên quan). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
-    const r = await read({ tt: [SH.TTR, 'A6:R35'], top: [SH.TTR, 'C3:I4'], k: [SH.KBQ, `A${KBQ_FIRST}:AN${R(SH.KBQ)}`], dk: [SH.DK, `A6:F${R(SH.DK)}`] });
+    if (!quiet && !this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: chốt mẫu số lúc biểu quyết, cách tính phiếu để trống, chỉ nhập ý kiến ít (phần còn lại tự tính). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
+    const r = await read({ tt: [SH.TTR, 'A6:U35'], top: [SH.TTR, 'C3:I4'], opt: [SH.TTR, 'L4'], k: [SH.KBQ, `A${KBQ_FIRST}:AN${R(SH.KBQ)}`], dk: [SH.DK, `A6:F${R(SH.DK)}`] });
     this.ready = true;
-    this.tts = r.tt.map((v, i) => ({ n: i + 1, text: v[1], kq: v[17], pct: v[8] })).filter(x => x.text !== '');
+    this.trong = r.opt[0][0] || TT_TRONG[0];
+    this.tts = r.tt.map((v, i) => ({ n: i + 1, text: v[1], kq: v[17], pct: v[8], cl: v[18] })).filter(x => x.text !== '');
+    // ý nghĩa khi để trống tờ trình t: '' = không được để trống
+    this.blankAs = t => t.cl ? t.cl : this.trong === TT_TRONG[0] ? 'Không ý kiến' : this.trong === TT_TRONG[1] ? 'Không hợp lệ' : '';
     this.rows = r.k.map((v, i) => ({ row: KBQ_FIRST + i, v, n: bqNo(v[1]) })).filter(x => x.v[1] !== '' && x.v[1] != null);
     this.dk = r.dk;
     const st = r.top[0][0], err = num(r.top[0][4]);
@@ -62,23 +65,26 @@ page('kpbq', {
     if (ex) this.tts.forEach(t => { const v = ex.v[4 + t.n]; if (v !== '' && v != null) this.cur.sel[t.n] = String(v).toUpperCase() === 'X' ? 'X' : String(v).trim() === '-' ? '-' : +v; });
     const name = d ? d[2] : ex.v[3], cp = d ? d[4] : ex.v[4];
     $('bqCur').innerHTML = `<div class="banner ${ex ? 'warn' : 'info'}"><b>BQ-${pad4(n)}</b> · ${esc(name)} · <b>${fmtN(cp, 0)}</b> CP${ex ? `<br>Phiếu đã nhập (dòng ${ex.row}) – đang SỬA ${chip(ex.v[38])}` : ''}</div>
-      <div class="row small" style="margin:6px 0"><button class="btn auto" id="bqAllY">Tất cả Đồng ý</button><button class="btn auto" id="bqClr">Xóa chọn</button></div>
+      <div class="row small" style="margin:6px 0;flex-wrap:wrap"><span class="muted">Chọn nhanh tất cả:</span><button class="btn auto" data-all="1">Đồng ý</button><button class="btn auto" data-all="2">Không đồng ý</button><button class="btn auto" data-all="3">Không ý kiến</button><button class="btn auto" id="bqClr">Xóa chọn</button></div>
       <div id="bqTT"></div>
       <div class="field"><label>Ghi chú</label><input id="bqNote" value="${esc(ex ? ex.v[37] : '')}"></div>
       <div class="sticky-actions row"><button class="btn primary" id="bqSave">${ex ? 'Lưu sửa' : 'Lưu phiếu'}</button>${ex ? '<button class="btn danger auto" id="bqDel">Xóa phiếu</button>' : ''}</div>`;
     this.renderTT();
-    $('bqAllY').onclick = () => { this.tts.forEach(t => { if (this.cur.sel[t.n] !== '-') this.cur.sel[t.n] = 1; }); this.renderTT(); };
+    $('bqCur').querySelectorAll('[data-all]').forEach(b => b.onclick = () => { const v = +b.dataset.all; this.tts.forEach(t => { if (this.cur.sel[t.n] !== '-') this.cur.sel[t.n] = v; }); this.renderTT(); });
     $('bqClr').onclick = () => { this.cur.sel = {}; this.renderTT(); };
     $('bqSave').onclick = () => this.save();
     if ($('bqDel')) $('bqDel').onclick = () => this.del();
   },
   renderTT() {
     const c = this.cur;
-    $('bqTT').innerHTML = this.tts.map(t => { const off = c.sel[t.n] === '-'; return `<div class="item${off ? ' bqoff' : ''}"><b>Số ${t.n}.</b> <small>${esc(t.text)}</small>
+    $('bqTT').innerHTML = this.tts.map(t => { const off = c.sel[t.n] === '-', ba = this.blankAs(t); return `<div class="item${off ? ' bqoff' : ''}"><b>Số ${t.n}.</b> <small>${esc(t.text)}</small>
+      ${!off && c.sel[t.n] === undefined && ba ? `<div class="small muted">Không chọn → tính là <b>${esc(ba)}</b></div>` : ''}
       <div class="seg" style="margin-top:4px${off ? ';opacity:.4;pointer-events:none' : ''}">${BQ_OPTS.map(o => `<button data-n="${t.n}" data-v="${o[0]}" class="${c.sel[t.n] === o[0] ? 'on' : ''}">${o[1]}</button>`).join('')}</div>
       <label class="chk small" style="margin-top:4px"><input type="checkbox" data-x="${t.n}" ${off ? 'checked' : ''}> Không tính – cổ đông có lợi ích liên quan (CP bị loại khỏi mẫu số tờ trình này)</label></div>`; }).join('');
     $('bqTT').querySelectorAll('button').forEach(b => b.onclick = () => {
-      const v = b.dataset.v === 'X' ? 'X' : +b.dataset.v; c.sel[+b.dataset.n] = v; this.renderTT();
+      const v = b.dataset.v === 'X' ? 'X' : +b.dataset.v, n = +b.dataset.n;
+      if (c.sel[n] === v) delete c.sel[n]; else c.sel[n] = v;   // bấm lại nút đang chọn = bỏ chọn
+      this.renderTT();
     });
     $('bqTT').querySelectorAll('input[data-x]').forEach(x => x.onchange = () => {
       const n = +x.dataset.x; if (x.checked) c.sel[n] = '-'; else delete c.sel[n]; this.renderTT();
@@ -87,8 +93,9 @@ page('kpbq', {
   async save() {
     if (!requireUser() || !requireUnlocked()) return;
     const c = this.cur; if (!c) return;
-    const miss = this.tts.filter(t => c.sel[t.n] === undefined).map(t => t.n);
+    const miss = this.tts.filter(t => c.sel[t.n] === undefined && !this.blankAs(t)).map(t => t.n);
     if (miss.length) return msg(`Chưa chọn ý kiến cho tờ trình số: ${miss.join(', ')}. Phiếu đánh nhiều ô / tẩy xóa → chọn "Không hợp lệ"; cổ đông có lợi ích liên quan → tích "Không tính".`, 'err');
+    if (!this.tts.some(t => c.sel[t.n] !== undefined) && !c.ex) return msg('Phiếu chưa chọn ý kiến nào. Phiếu bỏ trống hết → chọn ý kiến tương ứng hoặc "Không hợp lệ".', 'err');
     let row = c.ex ? c.ex.row : null;
     if (!row) {
       const used = new Set(this.rows.map(x => x.row));

@@ -125,7 +125,8 @@ page('ky', {
           [`B${KBQ_FIRST}:B${R(SH.KBQ)}`, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`, `AJ${KBQ_FIRST}:AL${R(SH.KBQ)}`].forEach(a => k.getRange(a).clear(Excel.ClearApplyTo.contents));
           const t = wb.worksheets.getItem(SH.TTR);
           t.getRange('C3:C4').values = [['Đang kiểm phiếu'], ['']];
-          if (!keepTT) t.getRange('B6:F35').clear(Excel.ClearApplyTo.contents);
+          t.getRange('T6:U35').clear(Excel.ClearApplyTo.contents);   // mẫu số đã chốt thuộc kỳ cũ
+          if (!keepTT) { t.getRange('B6:F35').clear(Excel.ClearApplyTo.contents); t.getRange('S6:S35').clear(Excel.ClearApplyTo.contents); }
         }
       });
       const old = Object.assign({}, k); delete old.lichSu;
