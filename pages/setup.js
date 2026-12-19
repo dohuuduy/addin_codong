@@ -111,10 +111,10 @@ page('setup', {
         else if (f[1] === 'date') inp = `<input type="date" data-r="${row}" value="${serialToInputDate(v)}">`;
         else if (f[1] === 'int') inp = `<input type="number" min="0" step="1" data-r="${row}" value="${v === '' ? '' : v}">`;
         else if (f[1] === 'pct') inp = `<input type="number" min="0" max="100" step="0.01" data-r="${row}" value="${v === '' ? '' : +(v * 100).toFixed(4)}"><span class="hint">Nhập theo %, ví dụ 50 = 50%</span>`;
-        else if (f[1] === 'ro') inp = `<input readonly value="${esc(typeof v === 'number' ? fmtN(v, 2) : v)}">`;
-        else if (f[1] === 'rop') inp = `<input readonly value="${esc(fmtP(v))}">`;
+        else if (f[1] === 'ro') inp = `<input readonly tabindex="-1" class="auto-calc" value="${esc(typeof v === 'number' ? fmtN(v, 2) : v)}">`;
+        else if (f[1] === 'rop') inp = `<input readonly tabindex="-1" class="auto-calc" value="${esc(fmtP(v))}">`;
         else inp = `<input type="text" data-r="${row}" value="${esc(v)}">`;
-        html += `<div class="field" data-f="${row}"><label>${esc(lab)} <span class="muted small">(B${row})</span></label>${inp}${hint && f[1] !== 'ro' ? `<span class="hint">${esc(hint)}</span>` : ''}</div>`;
+        html += `<div class="field" data-f="${row}"><label>${esc(lab)} <span class="muted small">(B${row})</span>${/^ro/.test(f[1]) ? ' <span class="tag-auto" title="Excel tự tính – không sửa ở đây">🔒 tự tính</span>' : ''}</label>${inp}${hint && f[1] !== 'ro' ? `<span class="hint">${esc(hint)}</span>` : ''}</div>`;
       }
     }
     $('stForm').innerHTML = html;

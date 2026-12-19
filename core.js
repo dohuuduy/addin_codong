@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.16.1';
+const APP_VER = '1.17.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -138,9 +138,21 @@ async function read(spec) {
   });
 }
 // write([[sheet, 'A1:B1', [[v1, v2]]], ...]) – một lần sync
+// Ghi giá trị vào các ô nhập. Chốt an toàn (v1.17): không bao giờ ghi đè lên ô tự tính (ô đang có công thức)
 async function write(list) {
   return Excel.run(async ctx => {
-    for (const [s, a, v] of list) ctx.workbook.worksheets.getItem(s).getRange(a).values = v;
+    const rs = list.map(([s, a]) => { const r = ctx.workbook.worksheets.getItem(s).getRange(a); r.load('formulas,address'); return r; });
+    await ctx.sync();
+    const bad = [];
+    rs.forEach((r, k) => {
+      const v = list[k][2];
+      r.formulas.forEach((row, i) => row.forEach((f, j) => {
+        const nv = v[i] && v[i][j];
+        if (typeof f === 'string' && f.startsWith('=') && !(typeof nv === 'string' && nv.startsWith('='))) bad.push(`${list[k][0]}!${list[k][1]}`);
+      }));
+    });
+    if (bad.length) throw new Error(`Không ghi: ${[...new Set(bad)].join(', ')} là ô tự tính (có công thức) – chỉ được sửa ô nhập.`);
+    rs.forEach((r, k) => { r.values = list[k][2]; });
     await ctx.sync();
   });
 }
@@ -270,8 +282,19 @@ async function loadState() {
 }
 function requireUser() {
   if (S.user.trim()) return true;
-  msg('Nhập tên ở ô "Người thao tác" (ngay dưới thanh tiêu đề) trước khi ghi.', 'err');
-  $('user').focus(); return false;
+  msg('Nhập tên "Người thao tác" trước khi ghi (nút 👤 trên thanh tiêu đề).', 'err');
+  openUserBar(); return false;
+}
+// Người thao tác + cỡ chữ + theo sheet: gom vào nút 👤 trên thanh tiêu đề; chỉ tự mở khi chưa có tên
+function setUserUI() {
+  const n = S.user.trim(), w = n.split(/\s+/);
+  $('userName').textContent = n ? (w.length > 1 ? w[w.length - 1] : n) : 'Nhập tên';
+  $('userBtn').classList.toggle('need', !n);
+  $('userBtn').title = n ? `Người thao tác: ${n} – bấm để đổi tên, cỡ chữ, theo sheet` : 'Chưa nhập người thao tác – bấm để nhập';
+}
+function openUserBar(on = true) {
+  $('userBar').hidden = !on;
+  if (on) setTimeout(() => { $('user').focus(); $('user').select(); }, 0);
 }
 function requireUnlocked() {
   if (!S.locked) return true;
@@ -311,13 +334,13 @@ function buildNav() {
   $('backBtn').disabled = !HIST.length;
   $('backBtn').title = HIST.length ? `Quay lại: ${PAGES[HIST[HIST.length - 1][0]].title} (Alt+←)` : 'Chưa có màn hình trước';
   $('homeBtn').disabled = S.page === 'home';
-  $('crumb').innerHTML =
-    `<button class="nb" data-go="${prev || ''}" ${prev ? '' : 'disabled'} title="${prev ? 'Bước trước: ' + lbl(prev) : ''}">‹</button>` +
-    `<span class="cr"><span class="grp">${esc(groupOf(S.page))}</span> · Bước ${i + 1}/${o.length}</span>` +
-    `<button class="nb" data-go="${next || ''}" ${next ? '' : 'disabled'} title="${next ? 'Bước sau: ' + lbl(next) : ''}">›</button>`;
+  // v1.17: bỏ dải "Bước x/n" phía trên để dành chỗ cho danh sách – thông tin bước nằm ở tiêu đề (rê chuột) và nút giữa cuối trang
+  const step = `${groupOf(S.page)} · Bước ${i + 1}/${o.length}`;
+  $('crumb').innerHTML = '';
+  $('ttl').title = `${PAGES[S.page].title} – ${step}`;
   $('pager').innerHTML =
     (prev ? `<button class="btn" data-go="${prev}">‹ ${lbl(prev)}</button>` : '<span></span>') +
-    `<button class="btn" data-top="1" title="Lên đầu trang">↑</button>` +
+    `<button class="btn stp" data-top="1" title="${esc(step)} – bấm để lên đầu trang">↑ ${i + 1}/${o.length}</button>` +
     (next ? `<button class="btn blue" data-go="${next}">${lbl(next)} ›</button>` : '<span></span>');
   document.querySelectorAll('#crumb [data-go], #pager [data-go]').forEach(b => b.onclick = () => b.dataset.go && show(b.dataset.go));
   $('pager').querySelector('[data-top]').onclick = () => window.scrollTo(0, 0);
@@ -398,7 +421,11 @@ Office.onReady(async () => {
   $('winBtn').onclick = () => WIN ? brCloseWin() : brOpenWin();
   try { S.user = localStorage.getItem('dhd_user') || ''; } catch (e) { }
   $('user').value = S.user;
-  $('user').oninput = () => { S.user = $('user').value; try { localStorage.setItem('dhd_user', S.user); } catch (e) { } };
+  $('user').oninput = () => { S.user = $('user').value; try { localStorage.setItem('dhd_user', S.user); } catch (e) { } setUserUI(); };
+  $('user').onkeydown = e => { if (e.key === 'Enter' && S.user.trim()) { e.preventDefault(); openUserBar(false); } };
+  $('userOk').onclick = () => { if (!S.user.trim()) return msg('Nhập tên người thao tác.', 'err'); openUserBar(false); };
+  $('userBtn').onclick = e => { e.stopPropagation(); openUserBar($('userBar').hidden); };
+  setUserUI(); if (!S.user.trim()) openUserBar();
   $('menuBtn').onclick = e => { e.stopPropagation(); $('menu').hidden = !$('menu').hidden; };
   $('backBtn').onclick = back;
   $('homeBtn').onclick = () => show('home');

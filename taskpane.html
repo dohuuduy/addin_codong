@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DHD Election Control</title>
 <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-<link rel="stylesheet" href="app.css?v=1.16.1">
+<link rel="stylesheet" href="app.css?v=1.17.0">
 </head>
 <body>
 <header id="hdr">
@@ -14,16 +14,18 @@
   <button id="menuBtn" title="Danh sách chức năng">☰</button>
   <div id="ttl">ĐHĐCĐ</div>
   <span id="lockBadge" class="chip gray" hidden></span>
+  <button id="userBtn" title="Người thao tác, cỡ chữ, theo sheet">👤<span id="userName"></span></button>
   <button id="winBtn" title="Mở cửa sổ lớn">⧉</button>
   <button id="reloadBtn" title="Tải lại dữ liệu">⟳</button>
 </header>
-<div id="userBar">
-  <label for="user">Người thao tác:</label>
-  <input id="user" placeholder="Nhập tên (ghi vào sổ)" autocomplete="off">
-  <span class="ubt">
-    <button id="zOut" title="Thu nhỏ chữ">A−</button><span id="zVal">100%</span><button id="zIn" title="Phóng to chữ">A+</button>
-    <label title="Mở chức năng nào thì Excel tự chuyển sang sheet tương ứng"><input type="checkbox" id="autoSh"> Theo sheet</label>
-  </span>
+<div id="userBar" hidden>
+  <div class="ubr"><label for="user">Người thao tác</label>
+  <input id="user" placeholder="Nhập họ tên (ghi vào cột người thao tác, nhật ký)" autocomplete="off">
+  <button id="userOk" class="btn blue auto">Xong</button></div>
+  <div class="ubt">
+    <span>Cỡ chữ</span><button id="zOut" title="Thu nhỏ chữ">A−</button><span id="zVal">100%</span><button id="zIn" title="Phóng to chữ">A+</button>
+    <label title="Mở chức năng nào thì Excel tự chuyển sang sheet tương ứng"><input type="checkbox" id="autoSh"> Tự chuyển sheet theo màn hình</label>
+  </div>
 </div>
 <div id="winBanner" hidden></div>
 <nav id="menu" hidden></nav>
@@ -33,27 +35,27 @@
 <div id="pager"></div>
 <footer id="ftr">DHD Election Control v1.15.0</footer>
 
-<script src="bridge.js?v=1.16.1"></script>
-<script src="core.js?v=1.16.1"></script>
-<script src="khoa.js?v=1.16.1"></script>
-<script src="totrinh_sheet.js?v=1.16.1"></script>
-<script src="luutru.js?v=1.16.1"></script>
-<script src="pages/home.js?v=1.16.1"></script>
-<script src="pages/setup.js?v=1.16.1"></script>
-<script src="pages/codong.js?v=1.16.1"></script>
-<script src="pages/ungvien.js?v=1.16.1"></script>
-<script src="pages/checkin.js?v=1.16.1"></script>
-<script src="pages/thamdu.js?v=1.16.1"></script>
-<script src="pages/phieu.js?v=1.16.1"></script>
-<script src="pages/kiemphieu.js?v=1.16.1"></script>
-<script src="pages/ketqua.js?v=1.16.1"></script>
-<script src="pages/totrinh.js?v=1.16.1"></script>
-<script src="pages/kpbq.js?v=1.16.1"></script>
-<script src="pages/kiemsoat.js?v=1.16.1"></script>
-<script src="pages/bienban.js?v=1.16.1"></script>
-<script src="pages/word.js?v=1.16.1"></script>
-<script src="pages/chot.js?v=1.16.1"></script>
-<script src="pages/ky.js?v=1.16.1"></script>
-<script src="pages/luutru.js?v=1.16.1"></script>
+<script src="bridge.js?v=1.17.0"></script>
+<script src="core.js?v=1.17.0"></script>
+<script src="khoa.js?v=1.17.0"></script>
+<script src="totrinh_sheet.js?v=1.17.0"></script>
+<script src="luutru.js?v=1.17.0"></script>
+<script src="pages/home.js?v=1.17.0"></script>
+<script src="pages/setup.js?v=1.17.0"></script>
+<script src="pages/codong.js?v=1.17.0"></script>
+<script src="pages/ungvien.js?v=1.17.0"></script>
+<script src="pages/checkin.js?v=1.17.0"></script>
+<script src="pages/thamdu.js?v=1.17.0"></script>
+<script src="pages/phieu.js?v=1.17.0"></script>
+<script src="pages/kiemphieu.js?v=1.17.0"></script>
+<script src="pages/ketqua.js?v=1.17.0"></script>
+<script src="pages/totrinh.js?v=1.17.0"></script>
+<script src="pages/kpbq.js?v=1.17.0"></script>
+<script src="pages/kiemsoat.js?v=1.17.0"></script>
+<script src="pages/bienban.js?v=1.17.0"></script>
+<script src="pages/word.js?v=1.17.0"></script>
+<script src="pages/chot.js?v=1.17.0"></script>
+<script src="pages/ky.js?v=1.17.0"></script>
+<script src="pages/luutru.js?v=1.17.0"></script>
 </body>
 </html>

@@ -6,7 +6,6 @@ page('checkin', {
     el.innerHTML = `
       <div id="ciSum" class="card info">Đang tải…</div>
       <input id="ciQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
-      <div class="small muted" style="margin:2px 0 4px">↑↓ chọn dòng · <b>Enter</b> mở · <b>Ctrl+Enter</b> check-in trực tiếp ngay · trong phiếu: <b>1/2/3</b> hình thức, <b>Enter</b> lưu, <b>Esc</b> đóng</div>
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
         <div class="seg" id="ciT"><button data-t="1">1 · Trực tiếp</button><button data-t="2">2 · UQ cho CĐ</button><button data-t="3">3 · UQ người ngoài</button></div>
@@ -22,7 +21,7 @@ page('checkin', {
         <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button><button id="ciClose" class="btn auto">Đóng</button></div>
       </div>
       <div class="seg" id="ciF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa check-in</button><button data-f="da">Đã check-in</button><button data-f="err">Lỗi / cảnh báo</button></div>
-      <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span></div>
+      <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span><span class="kbh" tabindex="0" title="Phím tắt&#10;Ô tìm: ↑↓ chọn dòng · Enter mở phiếu · Ctrl+Enter check-in trực tiếp ngay&#10;Trong phiếu: 1/2/3 chọn hình thức · Enter lưu · Esc đóng">⌨ Phím tắt</span></div>
       <div id="ciList"></div>`;
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();

@@ -74,7 +74,7 @@ page('codong', {
   title: 'Danh sách cổ đông',
   async mount(el) {
     el.innerHTML = `
-      <div id="cdSum" class="card"></div>
+      <div id="cdSum"></div>
       <input id="cdQ" class="search" placeholder="Tìm: tên (không dấu được) / mã CĐ / số ĐKSH / SĐT / STT…" autocomplete="off">
       <div class="seg" id="cdF"><button data-f="all" class="on">Tất cả</button><button data-f="td">Đã dự họp</button><button data-f="lk">Đã lưu ký</button><button data-f="nlk">Chưa lưu ký</button><button data-f="err">Lỗi / lưu ý</button></div>
       <div id="cdCount" class="small muted"></div>
@@ -115,11 +115,16 @@ page('codong', {
     const nErr = this.rows.filter(x => String(x.kt).startsWith('LỖI') || String(x.kt2).startsWith('LỖI') || x.kt2 === 'THIẾU MÃ/TÊN').length;
     const nNote = this.rows.filter(x => x.kt2 && x.kt2 !== 'OK').length - this.rows.filter(x => String(x.kt2).startsWith('LỖI') || x.kt2 === 'THIẾU MÃ/TÊN').length;
     const nLk = this.rows.filter(x => x.lk).length, cpLk = this.rows.filter(x => x.lk).reduce((s, x) => s + num(x.cp), 0);
-    $('cdSum').innerHTML = `<div class="kv"><div>Số cổ đông</div><div>${this.rows.length} <span class="muted small">(sức chứa ${capOf(SH.CD)} dòng)</span></div>
-      <div>Tổng CP có quyền BQ</div><div>${fmtN(r.s[0][0], 0)}</div><div>CP tham dự</div><div>${fmtN(r.s[0][1], 0)} (${fmtP(r.s[0][2])})</div>
-      <div>Đã lưu ký</div><div>${nLk} CĐ · ${fmtN(cpLk, 0)} CP</div>
-      <div>Dòng có lỗi</div><div>${nErr ? `<span class="chip err">${nErr}</span>` : '<span class="chip ok">0</span>'}</div>
-      <div>Dòng cần lưu ý (trùng tên, mã lạ…)</div><div>${nNote ? `<span class="chip warn">${nNote}</span>` : '<span class="chip ok">0</span>'}</div></div>`;
+    // v1.17: tóm tắt gọn 1–2 dòng để dành chỗ cho bảng; bấm chip lỗi / lưu ý để lọc
+    $('cdSum').innerHTML = `<div class="sumline">
+      <span title="Sức chứa các sheet: ${capOf(SH.CD)} dòng"><b>${this.rows.length}</b> CĐ</span>
+      <span title="Tổng CP có quyền biểu quyết"><b>${fmtN(r.s[0][0], 0)}</b> CP BQ</span>
+      <span title="CP tham dự / tỷ lệ">Dự <b>${fmtN(r.s[0][1], 0)}</b> (${fmtP(r.s[0][2])})</span>
+      <span title="Đã lưu ký: ${fmtN(cpLk, 0)} CP">LK <b>${nLk}</b></span>
+      ${nErr ? `<a class="chip err" data-sf="err" title="Dòng có lỗi – bấm để lọc">${nErr} lỗi</a>` : ''}
+      ${nNote ? `<a class="chip warn" data-sf="err" title="Dòng cần lưu ý (trùng tên, mã lạ…) – bấm để lọc">${nNote} lưu ý</a>` : ''}
+      ${!nErr && !nNote ? '<span class="chip ok">Không lỗi</span>' : ''}</div>`;
+    $('cdSum').querySelectorAll('[data-sf]').forEach(a => a.onclick = () => $('cdF').querySelector(`[data-f="${a.dataset.sf}"]`).click());
     this.render();
   },
   match(q) {
