@@ -22,6 +22,7 @@ page('checkin', {
         <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button><button id="ciClose" class="btn auto">Đóng</button></div>
       </div>
       <div class="seg" id="ciF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa check-in</button><button data-f="da">Đã check-in</button><button data-f="err">Lỗi / cảnh báo</button></div>
+      <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span></div>
       <div id="ciList"></div>`;
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();
@@ -135,7 +136,8 @@ page('checkin', {
   renderList() {
     this.hi = $('ciQ').value.trim() ? 0 : null;   // đang tìm: tô sẵn dòng đầu để Enter mở ngay
     sortTable($('ciList'), {
-      id: 'checkin', rows: this.filtered(), key: x => x.row, def: ['stt', 1], rowCls: x => num(x.cpTD) > 0 ? 'ok' : '',
+      id: 'checkin', rows: this.filtered(), key: x => x.row, def: ['stt', 1], rowCls: x => (num(x.cpTD) > 0 ? (x.ht === HT1 ? 'ci-tt' : x.ht === HT2 ? 'ci-uq' : 'ci-ng') : 'ci-no') +
+        (String(x.kt).startsWith('LỖI') ? ' ci-err' : String(x.kt).startsWith('CẢNH') ? ' ci-warn' : ''),
       onRow: x => { this.pick(x.row); $('ciCard').scrollIntoView({ block: 'start' }); },
       cols: [
         { k: 'stt', label: 'STT', n: true },
@@ -143,7 +145,7 @@ page('checkin', {
         { k: 'dk', label: 'ĐKSH', html: x => `<small>${esc(x.dk)}</small>` },
         { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
         { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0
-            ? `<span class="cis${x.ht === HT1 ? '' : ' uq'}" title="${esc(x.ht + (x.ht !== HT1 && x.nhan ? ' → ' + x.nhan : ''))}">${x.ht === HT1 ? '✔ TT' : x.ht === HT2 ? '✔ UQ' : '✔ UQ ngoài'}</span>`
+            ? `<span class="cis${x.ht === HT1 ? '' : x.ht === HT2 ? ' uq' : ' ng'}" title="${esc(x.ht + (x.ht !== HT1 && x.nhan ? ' → ' + x.nhan : ''))}">${x.ht === HT1 ? '✔ TT' : x.ht === HT2 ? '✔ UQ' : '✔ UQ ngoài'}</span>`
             : `<button class="qk" data-act="${x.row}" title="Check-in trực tiếp ngay (1 bấm)">✔</button>`) + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
       ]
     });
