@@ -554,3 +554,13 @@ body.win #toast { left: calc(50% + 125px); }
 #pager .pgb { height: 32px; padding: 0 22px 0 26px; clip-path: polygon(18px 0, 100% 0, calc(100% - 10px) 50%, 100% 100%, 18px 100%, 0 50%); }
 #pager .pgb.nx { padding: 0 26px 0 22px; clip-path: polygon(0 0, calc(100% - 18px) 0, 100% 50%, calc(100% - 18px) 100%, 0 100%, 10px 50%); }
 #pager .pgc { height: 32px; padding: 0 20px; clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%, 10px 50%); border-radius: 0; background: #DBEAFE; }
+/* v1.20: màn In ấn */
+.intop .seg button { font-size: 12px; }
+.inrg { flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.inrg > * { flex: 0 0 auto; }
+.inrg input { width: 70px; min-height: 28px; padding: 3px 6px; }
+#inMgr summary { cursor: pointer; padding: 2px 0; }
+#inMgr .item.row { align-items: center; gap: 6px; }
+#inMgr .item.row > span { flex: 1; }
+table.invars code.cp { cursor: copy; background: #EEF2FF; padding: 1px 5px; border-radius: 4px; }
+table.invars code.cp:hover { background: #C7D2FE; }

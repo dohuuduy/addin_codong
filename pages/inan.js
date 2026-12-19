@@ -1,0 +1,432 @@
+/* In ấn – thư mời, phiếu bầu HĐQT / BKS, phiếu biểu quyết.
+   Mẫu do người dùng chọn: Word (.docx, biến {ten_bien} – docxtemplater) hoặc Excel (một sheet trong file, ô chứa {ten_bien}).
+   Mỗi cổ đông một phiếu: Word → 1 file nhiều trang hoặc mỗi cổ đông 1 file (.zip); Excel → sheet IN_TAM, mỗi cổ đông 1 trang in. */
+const IN_SHEET = 'IN_TAM';
+const IN_UV_MAX = 20, IN_TT_MAX = 30;
+const IN_LOAI = [
+  { id: 'thumoi', ten: 'Thư mời', word: 'templates/IN_ThuMoi.docx', sheet: 'MAU_THU_MOI', out: 'ThuMoi' },
+  { id: 'hdqt', ten: 'Phiếu bầu HĐQT', word: 'templates/IN_PhieuBau_HDQT.docx', sheet: 'MAU_PHIEU_HDQT', out: 'PhieuBau_HDQT', bau: 'hdqt' },
+  { id: 'bks', ten: 'Phiếu bầu BKS', word: 'templates/IN_PhieuBau_BKS.docx', sheet: 'MAU_PHIEU_BKS', out: 'PhieuBau_BKS', bau: 'bks' },
+  { id: 'bq', ten: 'Phiếu biểu quyết', word: 'templates/IN_PhieuBieuQuyet.docx', sheet: 'MAU_PHIEU_BQ', out: 'PhieuBieuQuyet' }
+];
+const IN_MODES = {
+  word: [['merge', '1 file Word – mỗi cổ đông 1 trang'], ['files', 'Mỗi cổ đông 1 file Word (gói .zip)']],
+  excel: [['sheet', `Sheet ${IN_SHEET} – mỗi cổ đông 1 trang (Ctrl+P để in)`]]
+};
+const inLS = (k, v) => { try { if (v === undefined) return localStorage.getItem('dhd_in_' + k); localStorage.setItem('dhd_in_' + k, v); } catch (e) { return null; } };
+
+// ---------- dữ liệu ----------
+async function inData(loai) {
+  const ex = await sheetsExist([SH.TTR]);
+  const q = { tt: [SH.TT, 'A4:B18'], uv: [SH.UV, 'A5:F44'] };
+  if (loai === 'thumoi') q.cd = [SH.CD, `A5:M${R(SH.CD)}`]; else q.dk = [SH.DK, `A6:O${R(SH.DK)}`];
+  if (loai === 'bq' && ex[SH.TTR]) q.ttr = [SH.TTR, 'A6:B35'];
+  const r = await read(q);
+  const T = n => r.tt[n - 4][1];
+  const d5 = T(5), dt = isNum(d5) && d5 ? serialToDate(d5) : null;
+  const C = {
+    cong_ty: T(4), ngay_dh: fmtD(d5), ngay: dt ? pad2(dt.getUTCDate()) : '....', thang: dt ? pad2(dt.getUTCMonth() + 1) : '....', nam: dt ? dt.getUTCFullYear() : '........',
+    dia_diem: T(17), nhiem_ky: T(18), so_tv_hdqt: T(9), so_tv_bks: T(10), ngay_in: fmtDT(nowSerial()), nguoi_in: S.user
+  };
+  const RAW = {};                       // số gốc – ô Excel chỉ chứa đúng {bien} thì ghi số (giữ định dạng số của ô)
+  const lists = {};
+  if (loai === 'hdqt' || loai === 'bks') {
+    const nh = loai === 'hdqt' ? 'HĐQT' : 'BKS';
+    const U = r.uv.filter(v => v[1] === nh && String(v[3]).trim()).sort((a, b) => num(a[0]) - num(b[0]));
+    lists.ung_vien = U.map((v, i) => ({ stt: i + 1, ho_ten: v[3], ma: v[2] }));
+    lists.so_uv = U.length;
+    for (let i = 1; i <= IN_UV_MAX; i++) { const u = lists.ung_vien[i - 1]; lists[`uv_${i}_stt`] = u ? u.stt : ''; lists[`uv_${i}_ten`] = u ? u.ho_ten : ''; lists[`uv_${i}_ma`] = u ? u.ma : ''; }
+  }
+  if (loai === 'bq') {
+    const L = (r.ttr || []).filter(v => String(v[1]).trim());
+    lists.to_trinh = L.map((v, i) => ({ so: v[0] || i + 1, noi_dung: v[1] }));
+    lists.so_to_trinh = L.length;
+    for (let i = 1; i <= IN_TT_MAX; i++) { const t = lists.to_trinh[i - 1]; lists[`tt_${i}_so`] = t ? t.so : ''; lists[`tt_${i}_noi_dung`] = t ? t.noi_dung : ''; }
+  }
+  let recs = [];
+  if (loai === 'thumoi') {
+    recs = r.cd.map((v, i) => ({ row: 5 + i, v })).filter(x => String(x.v[1]).trim() || String(x.v[2]).trim()).map(({ row, v }) => ({
+      key: 'r' + row, stt: num(v[0]) || row - 4, ma: String(v[1]), ten: v[2], cp: num(v[3]), ci: num(v[4]) > 0,
+      V: { stt: num(v[0]) || row - 4, ma_cd: String(v[1]), ho_ten: v[2], so_cp: fmtN(v[3], 0), so_dksh: String(v[9] == null ? '' : v[9]), sdt: String(v[10] == null ? '' : v[10]), dia_chi: v[11] || '' },
+      R: { so_cp: num(v[3]) }
+    }));
+  } else {
+    const col = loai === 'bks' ? { code: 7, q: 8, thu: 11, seats: 10 } : { code: 5, q: 6, thu: 10, seats: 9 };
+    recs = r.dk.map((v, i) => ({ row: 6 + i, v })).filter(x => /^HĐ-\d+$/.test(String(x.v[5]))).map(({ row, v }) => {
+      const n = +String(v[5]).slice(3), code = loai === 'bq' ? 'BQ-' + pad4(n) : String(v[col.code]);
+      return {
+        key: 'r' + row, stt: n, ma: code, ten: v[2], cp: num(v[4]), thu: loai === 'bq' ? '' : String(v[col.thu]),
+        V: { stt: n, ma_phieu: code, ma_cd: String(v[1]), ho_ten: v[2], so_cp: fmtN(v[4], 0), tong_quyen_bau: loai === 'bq' ? '' : fmtN(v[col.q], 0),
+          so_tv_bau: loai === 'bq' ? '' : T(col.seats), hinh_thuc: v[13] || '', nguoi_uq: v[14] || '' },
+        R: { so_cp: num(v[4]), tong_quyen_bau: loai === 'bq' ? '' : num(v[col.q]) }
+      };
+    });
+  }
+  return { C, lists, recs, hasTTR: !!ex[SH.TTR] };
+}
+const inRecData = (d, x) => Object.assign({}, d.C, d.lists, x.V);
+
+// ---------- Word ----------
+async function inWordBuf(t) { await loadWordLibs(); return t.b64 ? b64ToBuf(t.b64) : await (await fetch(t.file + '?v=' + APP_VER)).arrayBuffer(); }
+function inRender(buf, data) {
+  const d = new window.docxtemplater(new PizZip(buf), { paragraphLoop: true, linebreaks: true, nullGetter: () => '' });
+  d.render(data); return d.getZip();
+}
+const inStamp = () => (d => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`)(new Date());
+const inFileName = (L, D) => `${L.out}_${pad4(num(D.stt))}_${safeName(D.ho_ten || '').slice(0, 40) || 'co_dong'}`;
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+async function inWord(t, L, datas, mode) {
+  const buf = await inWordBuf(t);
+  if (datas.length === 1) {
+    const z = inRender(buf, datas[0]); const name = inFileName(L, datas[0]) + '.docx';
+    saveBlob(z.generate({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE' }), name); return name;
+  }
+  if (mode === 'files') {
+    const out = new PizZip(), used = new Set();
+    datas.forEach(D => { let n = inFileName(L, D); while (used.has(n)) n += '_'; used.add(n); out.file(n + '.docx', inRender(buf, D).generate({ type: 'uint8array', compression: 'DEFLATE' })); });
+    const name = `${L.out}_${datas.length}_phieu_${inStamp()}.zip`;
+    saveBlob(out.generate({ type: 'blob', mimeType: 'application/zip', compression: 'DEFLATE' }), name); return name;
+  }
+  // 1 file: ghép phần thân của từng bản đã trộn, ngắt trang giữa các cổ đông; giữ section (khổ giấy, lề) của mẫu
+  const first = inRender(buf, datas[0]), x0 = first.file('word/document.xml').asText();
+  const iB = x0.indexOf('<w:body>') + 8, head = x0.slice(0, iB);
+  const split = xml => { const b = xml.slice(xml.indexOf('<w:body>') + 8, xml.lastIndexOf('</w:body>')); const m = /<w:sectPr[\s\S]*?<\/w:sectPr>\s*$/.exec(b); return m ? [b.slice(0, m.index), m[0]] : [b, '']; };
+  const [b0, sect] = split(x0), parts = [b0];
+  for (let k = 1; k < datas.length; k++) parts.push(split(inRender(buf, datas[k]).file('word/document.xml').asText())[0]);
+  first.file('word/document.xml', head + parts.join('<w:p><w:r><w:br w:type="page"/></w:r></w:p>') + sect + '</w:body></w:document>');
+  const name = `${L.out}_${datas.length}_phieu_${inStamp()}.docx`;
+  saveBlob(first.generate({ type: 'blob', mimeType: DOCX_MIME, compression: 'DEFLATE' }), name); return name;
+}
+
+// ---------- Excel ----------
+const PAPER = { A4: [595.3, 841.9], A5: [419.5, 595.3], A3: [841.9, 1190.6], Letter: [612, 792], Legal: [612, 1008] };
+function inFill(f, D, R, miss) {
+  const m1 = /^\s*\{([a-z0-9_]+)\}\s*$/i.exec(f);
+  if (m1 && R && typeof R[m1[1]] === 'number') return R[m1[1]];
+  return f.replace(/\{([a-z0-9_]+)\}/gi, (m, k) => { if (k in D) return D[k] == null ? '' : String(D[k]); miss.add(k); return ''; });
+}
+async function inExcel(sheetName, datas, raws) {
+  const N = datas.length, miss = new Set();
+  await Excel.run(async ctx => {
+    const wb = ctx.workbook, src = wb.worksheets.getItem(sheetName);
+    const pa = src.pageLayout.getPrintAreaOrNullObject(); pa.load('address');
+    const ur = src.getUsedRange(true); ur.load('address');
+    src.pageLayout.load('paperSize,orientation,leftMargin,rightMargin,topMargin,bottomMargin');
+    await ctx.sync();
+    let a = (!pa.isNullObject && pa.address) ? pa.address : ur.address;
+    a = String(a).split(',')[0].replace(/^.*!/, '').replace(/\$/g, '');
+    const blk = src.getRange(a); blk.load('rowIndex,rowCount,columnIndex,columnCount,formulas');
+    await ctx.sync();
+    const r0 = blk.rowIndex, c0 = blk.columnIndex, h = blk.rowCount, w = blk.columnCount;
+    const ph = [];
+    blk.formulas.forEach((row, i) => row.forEach((f, j) => { if (typeof f === 'string' && !f.startsWith('=') && /\{[a-z0-9_]+\}/i.test(f)) ph.push([i, j, f]); }));
+    if (!ph.length) throw new Error(`Sheet mẫu "${sheetName}" chưa có biến {ten_bien} nào trong vùng in ${a}.`);
+    const rh = [], cw = [];
+    for (let i = 0; i < h; i++) { const x = src.getRangeByIndexes(r0 + i, 0, 1, 1).format; x.load('rowHeight'); rh.push(x); }
+    for (let j = 0; j < w; j++) { const x = src.getRangeByIndexes(0, c0 + j, 1, 1).format; x.load('columnWidth'); cw.push(x); }
+    const old = wb.worksheets.getItemOrNullObject(IN_SHEET); old.load('name');
+    await ctx.sync();
+    if (!old.isNullObject) { old.delete(); await ctx.sync(); }
+    const out = src.copy(Excel.WorksheetPositionType.end); out.name = IN_SHEET;
+    out.protection.load('protected'); await ctx.sync();
+    if (out.protection.protected) { out.protection.unprotect(''); await ctx.sync(); }
+    try { out.horizontalPageBreaks.removePageBreaks(); } catch (e) { }
+    const sBlk = src.getRange(a);
+    for (let k = 1; k < N; k++) {
+      const top = r0 + k * h;
+      out.getRangeByIndexes(top, c0, h, w).copyFrom(sBlk, Excel.RangeCopyType.all, false, false);
+      for (let i = 0; i < h; i++) out.getRangeByIndexes(top + i, 0, 1, 1).format.rowHeight = rh[i].rowHeight;
+      out.horizontalPageBreaks.add(out.getRangeByIndexes(top, c0, 1, 1));
+      if (k % 40 === 0) await ctx.sync();
+    }
+    await ctx.sync();
+    datas.forEach((D, k) => ph.forEach(([i, j, f]) => { out.getRangeByIndexes(r0 + k * h + i, c0 + j, 1, 1).values = [[inFill(f, D, raws[k], miss)]]; }));
+    await ctx.sync();
+    // vùng in + tỷ lệ để mỗi khối phiếu vừa đúng 1 trang (Excel bỏ qua ngắt trang khi dùng "Fit to page")
+    out.pageLayout.setPrintArea(out.getRangeByIndexes(r0, c0, h * N, w));
+    const pl = src.pageLayout, P = PAPER[pl.paperSize] || PAPER.A4, land = String(pl.orientation).toLowerCase() === 'landscape';
+    const PW = (land ? P[1] : P[0]) - num(pl.leftMargin) - num(pl.rightMargin), PH = (land ? P[0] : P[1]) - num(pl.topMargin) - num(pl.bottomMargin);
+    const bw = cw.reduce((s, x) => s + num(x.columnWidth), 0), bh = rh.reduce((s, x) => s + num(x.rowHeight), 0);
+    const scale = Math.max(10, Math.min(100, Math.floor(Math.min(1, bw ? PW / bw : 1, bh ? PH / bh : 1) * 100)));
+    out.pageLayout.zoom = { scale };
+    out.activate(); out.getRangeByIndexes(r0, c0, 1, 1).select();
+    await ctx.sync();
+  });
+  return [...miss];
+}
+
+// mẫu Excel mặc định: tạo sheet MAU_… với bố cục đơn giản (người dùng sửa lại hình thức tùy ý)
+async function inMakeExcelTpl(L, d) {
+  const B = (a, t, o = {}) => ({ a, t, ...o });
+  const head = [B('A1:C1', '{cong_ty}', { b: 1, c: 1 }), B('D1:F1', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { b: 1, c: 1 }), B('D2:F2', 'Độc lập – Tự do – Hạnh phúc', { b: 1, c: 1 })];
+  const kv = (r, k, v, o = {}) => [B(`A${r}:B${r}`, k), B(`C${r}:F${r}`, v, { b: 1, s: 1, ...o })];
+  let cells = [...head], last = 0, table = null, heights = {};
+  if (L.id === 'thumoi') {
+    cells.push(B('A4:F4', 'THƯ MỜI', { b: 1, c: 1, z: 16 }), B('A5:F5', 'HỌP ĐẠI HỘI ĐỒNG CỔ ĐÔNG THƯỜNG NIÊN NĂM {nam}', { b: 1, c: 1 }),
+      ...kv(7, 'Kính gửi Quý cổ đông:', '{ho_ten}'), ...kv(8, 'Mã cổ đông:', '{ma_cd}'), ...kv(9, 'Số CMND/CCCD/ĐKKD:', '{so_dksh}'),
+      ...kv(10, 'Địa chỉ:', '{dia_chi}'), ...kv(11, 'Số cổ phần sở hữu:', '{so_cp}', { n: 1 }),
+      B('A13:F13', '{cong_ty} trân trọng kính mời Quý cổ đông đến tham dự Đại hội đồng cổ đông thường niên năm {nam}:', { wr: 1 }),
+      ...kv(14, 'Thời gian:', 'ngày {ngay_dh}'), ...kv(15, 'Địa điểm:', '{dia_diem}'),
+      B('A17:F17', 'Khi đến dự Đại hội, Quý cổ đông vui lòng mang theo Thư mời này và CMND/CCCD/Hộ chiếu. Trường hợp không tham dự được, Quý cổ đông có thể ủy quyền cho người khác tham dự.', { wr: 1, i: 1 }),
+      B('D19:F19', 'TM. HỘI ĐỒNG QUẢN TRỊ', { b: 1, c: 1 }), B('D20:F20', '(Ký, ghi rõ họ tên)', { i: 1, c: 1 }));
+    heights = { 13: 34, 17: 48 }; last = 25;
+  } else {
+    const bq = L.id === 'bq', ten = L.id === 'hdqt' ? 'HỘI ĐỒNG QUẢN TRỊ' : 'BAN KIỂM SOÁT';
+    cells.push(B('A4:F4', bq ? 'PHIẾU BIỂU QUYẾT' : `PHIẾU BẦU CỬ THÀNH VIÊN ${ten}`, { b: 1, c: 1, z: 15 }),
+      B('A5:F5', bq ? 'ĐẠI HỘI ĐỒNG CỔ ĐÔNG THƯỜNG NIÊN NĂM {nam}' : 'NHIỆM KỲ {nhiem_ky}', { b: 1, c: 1 }),
+      B('D6:F6', 'Mã phiếu: {ma_phieu}', { b: 1, r: 1, z: 13 }),
+      ...kv(7, 'Cổ đông / Người đại diện:', '{ho_ten}'), ...kv(8, 'Mã cổ đông:', '{ma_cd}'), ...kv(9, 'Số CP có quyền biểu quyết:', '{so_cp}', { n: 1 }));
+    let r = 10;
+    if (!bq) { cells.push(...kv(10, 'Số thành viên cần bầu:', '{so_tv_bau}'), ...kv(11, 'Tổng số quyền bầu:', '{tong_quyen_bau}', { n: 1 })); r = 12; }
+    const n = bq ? Math.min(IN_TT_MAX, Math.max(3, d.lists.so_to_trinh || 0)) : Math.min(IN_UV_MAX, Math.max(5, d.lists.so_uv || 0, num(d.C[L.id === 'hdqt' ? 'so_tv_hdqt' : 'so_tv_bks']) + 2));
+    const h0 = r + 1;
+    if (bq) cells.push(B(`A${h0}`, 'Số', { b: 1, c: 1, f: 1 }), B(`B${h0}:C${h0}`, 'Nội dung biểu quyết', { b: 1, c: 1, f: 1 }), B(`D${h0}`, 'Đồng ý', { b: 1, c: 1, f: 1, wr: 1 }), B(`E${h0}`, 'Không đồng ý', { b: 1, c: 1, f: 1, wr: 1 }), B(`F${h0}`, 'Không ý kiến', { b: 1, c: 1, f: 1, wr: 1 }));
+    else cells.push(B(`A${h0}`, 'STT', { b: 1, c: 1, f: 1 }), B(`B${h0}:D${h0}`, 'Họ và tên ứng viên', { b: 1, c: 1, f: 1 }), B(`E${h0}:F${h0}`, 'Số phiếu bầu', { b: 1, c: 1, f: 1 }));
+    for (let i = 1; i <= n; i++) {
+      const rr = h0 + i; heights[rr] = bq ? 32 : 22;
+      if (bq) cells.push(B(`A${rr}`, `{tt_${i}_so}`, { c: 1 }), B(`B${rr}:C${rr}`, `{tt_${i}_noi_dung}`, { wr: 1 }), B(`D${rr}`, ''), B(`E${rr}`, ''), B(`F${rr}`, ''));
+      else cells.push(B(`A${rr}`, `{uv_${i}_stt}`, { c: 1 }), B(`B${rr}:D${rr}`, `{uv_${i}_ten}`, { s: 1 }), B(`E${rr}:F${rr}`, ''));
+    }
+    table = `A${h0}:F${h0 + n}`; heights[h0] = bq ? 30 : 20;
+    const g = h0 + n + 2;
+    cells.push(B(`A${g}:F${g}`, bq ? 'Hướng dẫn: đánh dấu (X) vào MỘT ô ý kiến cho mỗi nội dung. Phiếu tẩy xóa hoặc không có chữ ký là không hợp lệ.' : 'Hướng dẫn: ghi số phiếu bầu cho từng ứng viên; tổng số phiếu bầu không vượt quá tổng số quyền bầu. Phiếu tẩy xóa, sửa chữa, không có chữ ký là không hợp lệ.', { wr: 1, i: 1, z: 11 }),
+      B(`D${g + 2}:F${g + 2}`, 'CỔ ĐÔNG / NGƯỜI ĐẠI DIỆN', { b: 1, c: 1 }), B(`D${g + 3}:F${g + 3}`, '(Ký, ghi rõ họ tên)', { i: 1, c: 1 }));
+    heights[g] = 32; last = g + 8;
+  }
+  await Excel.run(async ctx => {
+    const ex = ctx.workbook.worksheets.getItemOrNullObject(L.sheet); ex.load('name'); await ctx.sync();
+    if (!ex.isNullObject) throw new Error(`Đã có sheet ${L.sheet} – sửa trực tiếp sheet đó, hoặc đổi tên/xóa sheet cũ rồi tạo lại.`);
+    const ws = ctx.workbook.worksheets.add(L.sheet);
+    const all = ws.getRange(`A1:F${last}`);
+    all.format.font.name = 'Times New Roman'; all.format.font.size = 12; all.format.verticalAlignment = 'Center';
+    [42, 105, 105, 80, 80, 80].forEach((wd, j) => { ws.getRangeByIndexes(0, j, 1, 1).format.columnWidth = wd; });
+    for (let i = 1; i <= last; i++) ws.getRange(`A${i}`).format.rowHeight = heights[i] || 18;
+    cells.forEach(x => {
+      const g = ws.getRange(x.a); if (x.a.includes(':')) g.merge(false);
+      const p = parseA1A(x.a); g.values = Array.from({ length: p.h }, (_, i) => Array.from({ length: p.w }, (_, j) => i === 0 && j === 0 ? x.t : ''));
+      if (x.b) g.format.font.bold = true; if (x.i) g.format.font.italic = true; if (x.z) g.format.font.size = x.z;
+      g.format.horizontalAlignment = x.c ? 'Center' : x.r ? 'Right' : 'Left';
+      if (x.wr) g.format.wrapText = true; if (x.s) g.format.shrinkToFit = true; if (x.n) g.numberFormat = [['#,##0']];
+      if (x.f) g.format.fill.color = '#D9E2F3';
+    });
+    if (table) { const t = ws.getRange(table); ['EdgeTop', 'EdgeBottom', 'EdgeLeft', 'EdgeRight', 'InsideVertical', 'InsideHorizontal'].forEach(e => { const b = t.format.borders.getItem(e); b.style = 'Continuous'; b.color = '#000000'; }); }
+    ws.pageLayout.setPrintArea(`A1:F${last}`);
+    ws.pageLayout.orientation = 'Portrait'; ws.pageLayout.paperSize = 'A4'; ws.pageLayout.centerHorizontally = true;
+    ws.pageLayout.leftMargin = 40; ws.pageLayout.rightMargin = 40; ws.pageLayout.topMargin = 40; ws.pageLayout.bottomMargin = 40;
+    ws.activate();
+    await ctx.sync();
+  });
+}
+function parseA1A(a) {
+  const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(a); const ci = s => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  const c1 = ci(m[1]), r1 = +m[2], c2 = m[3] ? ci(m[3]) : c1, r2 = m[4] ? +m[4] : r1; return { w: c2 - c1 + 1, h: r2 - r1 + 1 };
+}
+
+// ---------- màn hình ----------
+page('inan', {
+  title: 'In thư mời & phiếu',
+  async mount(el) {
+    el.innerHTML = `
+      <div class="card intop">
+        <div class="seg" id="inLoai"></div>
+        <div class="row" style="margin-top:8px;align-items:flex-end">
+          <div class="field" style="flex:2;margin:0"><label>Mẫu in</label><select id="inTpl"></select></div>
+          <div class="field" style="flex:2;margin:0"><label>Cách xuất</label><select id="inMode"></select></div>
+        </div>
+        <div class="small muted" id="inHint" style="margin-top:4px"></div>
+      </div>
+      <input id="inQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / mã" autocomplete="off">
+      <div class="seg" id="inF" style="margin-bottom:6px"></div>
+      <div class="row inrg"><span class="small">Chọn STT từ</span><input id="inA" type="number" min="1"><span class="small">đến</span><input id="inB" type="number" min="1">
+        <button class="btn auto mini" id="inRg">Chọn khoảng</button><button class="btn auto mini" id="inAll">Chọn tất cả đang lọc</button><button class="btn auto mini" id="inNone">Bỏ chọn</button></div>
+      <div id="inList"></div>
+      <div class="sticky-actions"><button class="btn primary" id="inGo">🖨 IN PHIẾU ĐÃ CHỌN</button></div>
+      <details class="card" id="inMgr"><summary><b>Quản lý mẫu & danh sách biến</b></summary><div id="inMgrBody"></div></details>`;
+    this.sel = new Set(); this.f = 'all';
+    this.loai = inLS('loai') || 'thumoi';
+    $('inQ').oninput = () => this.renderList();
+    $('inRg').onclick = () => { const a = num($('inA').value), b = num($('inB').value) || a; if (!a) return msg('Nhập STT bắt đầu.', 'err'); this.shown().filter(x => x.stt >= Math.min(a, b) && x.stt <= Math.max(a, b)).forEach(x => this.sel.add(x.key)); this.renderList(); };
+    $('inAll').onclick = () => { this.shown().forEach(x => this.sel.add(x.key)); this.renderList(); };
+    $('inNone').onclick = () => { this.sel.clear(); this.renderList(); };
+    $('inGo').onclick = () => this.print(this.d.recs.filter(x => this.sel.has(x.key)), $('inGo'));
+    $('inList').addEventListener('click', e => { const b = e.target.closest('[data-act="p"]'); if (!b) return; e.stopPropagation(); const x = this.d.recs.find(r => r.key === b.dataset.k); if (x) this.print([x], b); });
+    $('inTpl').onchange = () => { inLS('tpl_' + this.loai, $('inTpl').value); this.renderMode(); this.renderMgr(); };
+    $('inMode').onchange = () => { const t = this.tpl(); if (t) inLS('mode_' + t.kind, $('inMode').value); this.renderHint(); };
+    $('inMgr').addEventListener('toggle', () => { if ($('inMgr').open) this.renderMgr(); });
+    await this.load();
+  },
+  L() { return IN_LOAI.find(x => x.id === this.loai) || IN_LOAI[0]; },
+  types() { return IN_LOAI.filter(x => !x.bau || S.bau === 'both' || S.bau === x.bau); },
+  async load() {
+    if (!this.types().some(x => x.id === this.loai)) this.loai = 'thumoi';
+    $('inLoai').innerHTML = this.types().map(x => `<button data-l="${x.id}" class="${x.id === this.loai ? 'on' : ''}">${esc(x.ten)}</button>`).join('');
+    $('inLoai').querySelectorAll('button').forEach(b => b.onclick = async () => { this.loai = b.dataset.l; inLS('loai', this.loai); this.sel.clear(); this.f = 'all'; await this.load(); });
+    const L = this.L();
+    const ff = L.id === 'thumoi' ? [['all', 'Tất cả'], ['chua', 'Chưa check-in'], ['da', 'Đã check-in']] : L.id === 'bq' ? [['all', 'Tất cả']] : [['all', 'Tất cả'], ['chua', 'Chưa thu phiếu'], ['da', 'Đã thu phiếu']];
+    $('inF').innerHTML = ff.map(([k, t]) => `<button data-f="${k}" class="${k === this.f ? 'on' : ''}">${t}</button>`).join('');
+    $('inF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('inF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.renderList(); });
+    try {
+      const [d, sh] = await Promise.all([inData(L.id), Excel.run(async ctx => { const w = ctx.workbook.worksheets; w.load('items/name'); await ctx.sync(); return w.items.map(x => x.name); })]);
+      this.d = d; this.sheets = sh;
+    } catch (e) { this.d = { C: {}, lists: {}, recs: [] }; this.sheets = []; fail(e); }
+    this.renderTpl(); this.renderList();
+    if ($('inMgr').open) this.renderMgr();
+  },
+  tpls() {
+    const L = this.L(), C = (sget('dhd_ptpl') || []).filter(t => t.loai === L.id);
+    const A = [{ id: 'w0', kind: 'word', ten: 'Mẫu Word mặc định', file: L.word, builtin: 1 }];
+    if (this.sheets.includes(L.sheet)) A.push({ id: 'x0', kind: 'excel', ten: `Mẫu Excel mặc định (sheet ${L.sheet})`, sheet: L.sheet, builtin: 1 });
+    C.forEach(t => { if (t.kind === 'excel' && !this.sheets.includes(t.sheet)) t.missing = 1; A.push(t); });
+    return A;
+  },
+  tpl() { const A = this.tpls(); return A.find(t => t.id === $('inTpl').value) || A[0]; },
+  renderTpl() {
+    const A = this.tpls(), cur = inLS('tpl_' + this.loai);
+    $('inTpl').innerHTML = A.map(t => `<option value="${esc(t.id)}" ${t.id === cur ? 'selected' : ''}>${t.kind === 'word' ? '📄 Word' : '📊 Excel'} – ${esc(t.ten)}${t.missing ? ' (thiếu sheet!)' : ''}</option>`).join('');
+    if (!A.some(t => t.id === cur)) $('inTpl').value = A[0].id;
+    this.renderMode();
+  },
+  renderMode() {
+    const t = this.tpl(), M = IN_MODES[t.kind], cur = inLS('mode_' + t.kind);
+    $('inMode').innerHTML = M.map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(v)}</option>`).join('');
+    this.renderHint();
+  },
+  renderHint() {
+    const t = this.tpl(), m = $('inMode').value, L = this.L();
+    let h = t.kind === 'word'
+      ? (m === 'files' ? 'Mỗi cổ đông thành một file .docx riêng, gói chung trong một file .zip (giải nén rồi in).' : 'Một file .docx, mỗi cổ đông một trang – mở bằng Word rồi in một lần.')
+      : `Add-in dựng sheet <b>${IN_SHEET}</b> từ sheet mẫu <b>${esc(t.sheet)}</b>: mỗi cổ đông một khối = một trang in (có ngắt trang). Xong bấm <b>Ctrl+P</b>. Logo/ảnh nên đặt ở Header của trang (Page Layout → Header) để lặp trên mọi trang.`;
+    if (L.id === 'bq' && !this.d.hasTTR) h = '<span style="color:var(--errfg)">Chưa có sheet tờ trình – phiếu biểu quyết sẽ không có nội dung. Nhập ở "Tờ trình & kết quả" trước.</span><br>' + h;
+    $('inHint').innerHTML = h;
+  },
+  shown() {
+    let L = this.d.recs;
+    if (this.loai === 'thumoi') { if (this.f === 'chua') L = L.filter(x => !x.ci); if (this.f === 'da') L = L.filter(x => x.ci); }
+    else { if (this.f === 'chua') L = L.filter(x => x.thu !== 'Đã thu'); if (this.f === 'da') L = L.filter(x => x.thu === 'Đã thu'); }
+    const q = norm($('inQ').value);
+    if (q) L = L.filter(x => String(x.stt) === q || norm(x.ten + ' ' + x.ma).includes(q));
+    return L;
+  },
+  renderList() {
+    const L = this.L();
+    if (!this.d.recs.length) {
+      $('inList').innerHTML = `<div class="banner warn small">${L.id === 'thumoi' ? 'Danh sách cổ đông (02_CO_DONG) đang trống.' : 'Chưa có cổ đông nào check-in nên chưa có mã phiếu (04_DANG_KY). Phiếu được cấp mã khi check-in.'}</div>`;
+      $('inGo').textContent = '🖨 IN PHIẾU ĐÃ CHỌN'; return;
+    }
+    sortTable($('inList'), {
+      id: 'inan_' + L.id, rows: this.shown(), key: x => x.key, def: ['stt', 1], check: this.sel, onCheck: () => this.count(),
+      cols: [
+        { k: 'stt', label: L.id === 'thumoi' ? 'STT' : 'Số', n: true },
+        { k: 'ma', label: L.id === 'thumoi' ? 'Mã CĐ' : 'Mã phiếu', html: x => `<b>${esc(x.ma)}</b>` },
+        { k: 'ten', label: 'Họ tên', sv: x => tenKey(x.ten), html: x => esc(x.ten) + (L.id === 'thumoi' && x.ci ? ' <span class="chip ok">đã check-in</span>' : '') + (x.thu === 'Đã thu' ? ' <span class="chip ok">đã thu</span>' : '') },
+        { k: 'cp', label: 'CP', n: true, html: x => fmtN(x.cp, 0) },
+        { k: 'p', label: 'In', sv: () => 0, html: x => `<button class="btn mini" data-act="p" data-k="${esc(x.key)}" title="In riêng phiếu này">🖨</button>` }
+      ]
+    });
+    this.count();
+  },
+  count() { const n = this.d.recs.filter(x => this.sel.has(x.key)).length; $('inGo').textContent = n ? `🖨 IN ${n} PHIẾU ĐÃ CHỌN` : '🖨 IN PHIẾU ĐÃ CHỌN'; $('inGo').disabled = !n; },
+  async print(recs, btn) {
+    if (!recs.length) return msg('Chưa chọn phiếu nào – tích ô ở đầu dòng, hoặc bấm 🖨 ở một dòng để in riêng.', 'err');
+    const t = this.tpl(), L = this.L(), mode = $('inMode').value;
+    if (t.missing) return msg(`Không thấy sheet mẫu "${t.sheet}" trong file.`, 'err');
+    if (L.id !== 'thumoi' && L.id !== 'bq' && !this.d.lists.so_uv) msg(`Chưa có ứng viên ${L.id === 'hdqt' ? 'HĐQT' : 'BKS'} ở 03_UNG_VIEN – phiếu sẽ để trống danh sách ứng viên.`, 'warn');
+    await busy(btn, recs.length > 1 ? `Đang tạo ${recs.length} phiếu…` : 'Đang tạo…', async () => {
+      try {
+        const datas = recs.map(x => inRecData(this.d, x));
+        let done;
+        if (t.kind === 'word') {
+          const name = await inWord(t, L, datas, mode);
+          done = `Đã tạo ${name} (${recs.length} phiếu) – xem thư mục Tải về (Downloads), mở ra rồi in.`;
+        } else {
+          const miss = await inExcel(t.sheet, datas, recs.map(x => x.R));
+          done = `Đã dựng sheet ${IN_SHEET}: ${recs.length} phiếu, mỗi phiếu một trang. Bấm Ctrl+P để in.` + (miss.length ? ` Biến không có dữ liệu (đã để trống): ${miss.map(k => '{' + k + '}').join(', ')}.` : '');
+        }
+        try { await logNK('In ấn', `In ${recs.length} ${L.ten.toLowerCase()} – ${t.kind === 'word' ? 'Word' : 'Excel'}: ${t.ten}`, recs.slice(0, 40).map(x => x.ma).join(', ')); } catch (e) { console.warn('logNK', e); }
+        msg(done, 'ok');
+      } catch (e) { this.tplErr(e); }
+    });
+  },
+  tplErr(e) {
+    const er = e && e.properties && e.properties.errors;
+    if (er && er.length) return msg('Mẫu Word có lỗi:\n– ' + er.slice(0, 8).map(x => (x.properties && x.properties.explanation) || x.message).join('\n– '), 'err');
+    fail(e);
+  },
+  // ----- quản lý mẫu -----
+  renderMgr() {
+    const L = this.L(), A = this.tpls(), d = this.d, s0 = d.recs[0];
+    const sample = s0 ? inRecData(d, s0) : Object.assign({}, d.C, d.lists);
+    const isL = (k, v) => Array.isArray(v);
+    const vars = Object.keys(sample).filter(k => !/^(uv|tt)_\d+_/.test(k) || /^(uv|tt)_[12]_/.test(k));
+    const excelSheets = this.sheets.filter(n => !/^\d{2}/.test(n) && n !== IN_SHEET);
+    $('inMgrBody').innerHTML = `
+      <h4>Mẫu của "${esc(L.ten)}"</h4>
+      ${A.map(t => `<div class="item row"><span>${t.kind === 'word' ? '📄' : '📊'} <b>${esc(t.ten)}</b> ${t.builtin ? '<span class="chip">có sẵn</span>' : ''}${t.missing ? ' <span class="chip err">thiếu sheet</span>' : ''}</span>
+        ${t.kind === 'word' ? `<button class="btn auto mini" data-tdl="${esc(t.id)}">Tải mẫu về để sửa</button>` : `<button class="btn auto mini" data-tgo="${esc(t.sheet)}">Mở sheet</button>`}
+        ${t.builtin ? '' : `<button class="btn danger auto mini" data-tdel="${esc(t.id)}">Xóa</button>`}</div>`).join('')}
+      ${this.sheets.includes(L.sheet) ? '' : `<div class="row" style="margin:6px 0"><button class="btn auto" id="inMk">Tạo sheet mẫu Excel mặc định (${esc(L.sheet)})</button></div>`}
+      <div class="row" style="margin-top:8px;align-items:flex-end">
+        <div class="field" style="flex:2;margin:0"><label>Thêm mẫu Word (.docx)</label><input type="file" id="inWf" accept=".docx"></div>
+        <div class="field" style="flex:2;margin:0"><label>Tên mẫu</label><input id="inWn" placeholder="VD: Thư mời có logo"></div>
+        <button class="btn blue auto" id="inWadd">Lưu mẫu Word</button></div>
+      <div class="row" style="margin-top:8px;align-items:flex-end">
+        <div class="field" style="flex:2;margin:0"><label>Dùng một sheet làm mẫu Excel</label><select id="inXs">${excelSheets.map(n => `<option>${esc(n)}</option>`).join('')}</select></div>
+        <div class="field" style="flex:2;margin:0"><label>Tên mẫu</label><input id="inXn" placeholder="VD: Phiếu bầu khổ A5"></div>
+        <button class="btn blue auto" id="inXadd">Thêm mẫu Excel</button></div>
+      <div class="small muted" style="margin-top:4px">Mẫu Excel: gõ biến vào ô (VD <code>Kính gửi: {ho_ten}</code>); ô chỉ chứa đúng một biến số như <code>{so_cp}</code> sẽ nhận số (giữ định dạng số của ô). Vùng in (Print Area) của sheet = khung một phiếu.</div>
+      <h4 style="margin-top:12px">Danh sách biến <span class="small muted">– bấm để chép</span></h4>
+      <table class="t invars">${vars.map(k => `<tr><td><code class="cp" data-cp="${isL(k, sample[k]) ? `{#${k}}…{/${k}}` : `{${k}}`}">${isL(k, sample[k]) ? `{#${k}}…{/${k}}` : `{${k}}`}</code></td><td class="small">${isL(k, sample[k]) ? `Word – lặp dòng bảng: ${esc(Object.keys(sample[k][0] || {}).map(x => '{' + x + '}').join(' '))} · ${sample[k].length} dòng` : esc(String(sample[k] == null ? '' : sample[k]).slice(0, 70))}</td></tr>`).join('')}
+      ${L.id === 'hdqt' || L.id === 'bks' ? `<tr><td colspan="2" class="small muted">Excel: dùng <code>{uv_1_stt}</code> <code>{uv_1_ten}</code> <code>{uv_1_ma}</code> … đến <code>{uv_${IN_UV_MAX}_ten}</code> – dòng thừa tự để trống.</td></tr>` : ''}
+      ${L.id === 'bq' ? `<tr><td colspan="2" class="small muted">Excel: dùng <code>{tt_1_so}</code> <code>{tt_1_noi_dung}</code> … đến <code>{tt_${IN_TT_MAX}_noi_dung}</code>.</td></tr>` : ''}</table>`;
+    const B = $('inMgrBody');
+    B.querySelectorAll('[data-tdl]').forEach(b => b.onclick = async () => { const t = A.find(x => x.id === b.dataset.tdl); try { const buf = await inWordBuf(t); saveBlob(new Blob([buf]), t.b64 ? (t.file || safeName(t.ten) + '.docx') : t.file.split('/').pop()); msg('Đã tải mẫu về – sửa trong Word (giữ nguyên các {biến}) rồi thêm lại ở đây.', 'ok'); } catch (e) { fail(e); } });
+    B.querySelectorAll('[data-tgo]').forEach(b => b.onclick = () => go(b.dataset.tgo, 'A1'));
+    B.querySelectorAll('[data-tdel]').forEach(b => b.onclick = async () => {
+      if (!confirm2(b, 'Bấm lại để xóa')) return;
+      const C = (sget('dhd_ptpl') || []).filter(t => t.id !== b.dataset.tdel);
+      try { await sset({ dhd_ptpl: C }); this.renderTpl(); this.renderMgr(); msg('Đã xóa mẫu (sheet Excel, nếu có, vẫn giữ nguyên). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { fail(e); }
+    });
+    if ($('inMk')) $('inMk').onclick = () => busy($('inMk'), 'Đang tạo…', async () => {
+      try { await inMakeExcelTpl(L, this.d); await this.load(); $('inTpl').value = 'x0'; inLS('tpl_' + this.loai, 'x0'); this.renderMode(); msg(`Đã tạo sheet ${L.sheet} – sửa hình thức tùy ý (giữ nguyên các {biến}), nhớ Lưu (Ctrl+S).`, 'ok'); } catch (e) { fail(e); }
+    });
+    $('inWadd').onclick = () => busy($('inWadd'), 'Đang lưu…', () => this.addWord());
+    $('inXadd').onclick = () => busy($('inXadd'), 'Đang lưu…', () => this.addExcel());
+    B.querySelectorAll('code.cp').forEach(c => c.onclick = () => inCopy(c.dataset.cp));
+  },
+  async addWord() {
+    const f = $('inWf').files[0], L = this.L();
+    if (!f) return msg('Chọn file mẫu .docx.', 'err');
+    if (!/\.docx$/i.test(f.name)) return msg('Chỉ nhận file .docx (Word 2007 trở lên).', 'err');
+    if (f.size > 1024 * 1024) return msg('File mẫu quá lớn (> 1 MB). Bỏ bớt hình ảnh rồi thử lại.', 'err');
+    try {
+      const b64 = bufToB64(await f.arrayBuffer());
+      const C = sget('dhd_ptpl') || [], W = sget('dhd_tpl') || [];
+      const total = [...C, ...W].reduce((s, t) => s + (t.b64 ? t.b64.length : 0), 0) + b64.length;
+      if (total > 1.6 * 1024 * 1024) return msg('Tổng dung lượng mẫu Word lưu trong file vượt giới hạn (~1,2 MB). Xóa bớt mẫu cũ.', 'err');
+      await loadWordLibs(); new window.docxtemplater(new PizZip(b64ToBuf(b64)), { paragraphLoop: true, linebreaks: true });
+      const ten = $('inWn').value.trim() || f.name.replace(/\.docx$/i, '');
+      const id = 'w' + Date.now().toString(36);
+      C.push({ id, loai: L.id, kind: 'word', ten, file: f.name, b64, luc: nowSerial() });
+      await sset({ dhd_ptpl: C });
+      inLS('tpl_' + this.loai, id); this.renderTpl(); this.renderMgr();
+      msg(`Đã lưu mẫu Word "${ten}" vào file và chọn làm mẫu in. Bấm Lưu (Ctrl+S) để giữ lại.`, 'ok');
+    } catch (e) { this.tplErr(e); }
+  },
+  async addExcel() {
+    const sh = $('inXs').value, L = this.L();
+    if (!sh) return msg('Chọn sheet làm mẫu.', 'err');
+    try {
+      const C = sget('dhd_ptpl') || [], ten = $('inXn').value.trim() || sh, id = 'x' + Date.now().toString(36);
+      C.push({ id, loai: L.id, kind: 'excel', ten, sheet: sh, luc: nowSerial() });
+      await sset({ dhd_ptpl: C });
+      inLS('tpl_' + this.loai, id); this.renderTpl(); this.renderMgr();
+      msg(`Đã thêm mẫu Excel "${ten}" (sheet ${sh}) và chọn làm mẫu in. Nhớ Lưu (Ctrl+S).`, 'ok');
+    } catch (e) { fail(e); }
+  }
+});
+function inCopy(t) {
+  const done = () => msg(`Đã chép ${t} – dán vào mẫu (Ctrl+V).`, 'ok');
+  try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).then(done, () => inCopy2(t, done)); } catch (e) { }
+  inCopy2(t, done);
+}
+function inCopy2(t, done) { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try { document.execCommand('copy'); done(); } catch (e) { msg('Không chép được – chọn và chép tay: ' + t, 'warn'); } a.remove(); }

@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.19.0';
+const APP_VER = '1.20.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -323,7 +323,7 @@ function requireUnlocked() {
 // ---------------- điều hướng ----------------
 const PAGES = {};
 const MENU = [
-  ['Chuẩn bị', ['home', 'setup', 'codong', 'ungvien']],
+  ['Chuẩn bị', ['home', 'setup', 'codong', 'ungvien', 'inan']],
   ['Ngày Đại hội', ['checkin', 'thamdu', 'phieu']],
   ['Bầu cử', ['kiemphieu', 'ketqua']],
   ['Biểu quyết tờ trình', ['totrinh', 'kpbq']],
