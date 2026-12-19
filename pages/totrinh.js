@@ -52,6 +52,7 @@ page('totrinh', {
         msg('Đang tạo sheet…', 'info');
         await createTTSheets();
         await logNK('15_TO_TRINH, 16_KP_TO_TRINH', 'Tạo sheet biểu quyết tờ trình');
+        try { await ksUpgrade(); } catch (e) { console.warn('ksUpgrade', e); }   // thêm phần kiểm tra tờ trình vào 13_KIEM_SOAT
         msg('Đã tạo 2 sheet. Nhập các tờ trình bên dưới. Nhớ Lưu (Ctrl+S).', 'ok');
         await this.load();
       } catch (e) { fail(e); }

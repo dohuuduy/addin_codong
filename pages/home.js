@@ -34,7 +34,7 @@ page('home', {
       ['phieu', 'Phát phiếu', 'Mã phiếu HĐ-/BK-, số phiếu bầu, theo dõi thu phiếu'],
       ['kiemphieu', 'Kiểm phiếu', 'Nhập từng tờ phiếu HĐQT / BKS, kết thúc nhập'],
       ['ketqua', 'Kết quả & bầu lại', 'Xếp hạng, trúng cử, bằng phiếu / dưới ngưỡng'],
-      ['kiemsoat', 'Kiểm soát', '39 kiểm tra – xử lý hết mục đỏ'],
+      ['kiemsoat', 'Kiểm soát', 'Đối chiếu điều kiện, phiếu bầu, tờ trình – xử lý hết mục đỏ'],
       ['bienban', 'Công bố & biên bản', 'Văn bản đọc tại Đại hội, biên bản A4'],
       ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký']
     ];
