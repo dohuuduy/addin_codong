@@ -40,11 +40,55 @@ async function ensureBauRow() {
   });
 }
 
+// v1.12.1 – một chỗ chọn duy nhất: file nào còn 2 công tắc cũ 01_THONG_TIN!D9 (HĐQT) / D10 (BKS) Có/Không
+// (tên BAU_HDQT / BAU_BKS, dùng ở 07/08/09A/09B/00_DASHBOARD… và macro khóa nhóm sheet) thì đổi D9/D10 thành
+// công thức tự tính theo B15. Các công thức và macro đọc D9/D10 vẫn chạy, nhưng người dùng chỉ chọn ở B15.
+const BAU_D = {
+  D9: `=IF(OR($B$15="${BAU_OPTS[3]}",$B$15="${BAU_OPTS[2]}"),"Không","Có")`,
+  D10: `=IF(OR($B$15="${BAU_OPTS[3]}",$B$15="${BAU_OPTS[1]}"),"Không","Có")`
+};
+async function ensureBauLink() {
+  if (ensureBauLink.done || S.locked || (KHOA() && KHOA().on)) return false;
+  ensureBauLink.done = true;                                                  // mỗi phiên kiểm tra một lần
+  return Excel.run(async ctx => {
+    const ws = ctx.workbook.worksheets.getItem(SH.TT), g = ws.getRange('A15:B15'), d = ws.getRange('D9:D10');
+    const nH = ctx.workbook.names.getItemOrNullObject('BAU_HDQT'), nB = ctx.workbook.names.getItemOrNullObject('BAU_BKS');
+    g.load('values'); d.load('values,formulas'); nH.load('formula'); nB.load('formula'); ws.protection.load('protected,options');
+    await ctx.sync();
+    if (!String(g.values[0][0]).startsWith('Kỳ này có bầu')) return false;                       // chưa có ô B15
+    const linked = !nH.isNullObject && /\$D\$9$/.test(String(nH.formula)) || !nB.isNullObject && /\$D\$10$/.test(String(nB.formula));
+    if (!linked) return false;                                                                    // file không có công tắc cũ
+    if (String(d.formulas[0][0]).startsWith('=') && String(d.formulas[1][0]).startsWith('=')) return false;   // đã liên kết
+    // B15 còn mặc định "Có – bầu cả hai" mà D9/D10 đã chọn "Không" → lấy theo lựa chọn cũ để không đổi ý người dùng
+    const offH = String(d.values[0][0]).startsWith('Kh'), offB = String(d.values[1][0]).startsWith('Kh');
+    let b15 = g.values[0][1], note = '';
+    if ((b15 === BAU_OPTS[0] || b15 === '') && (offH || offB)) {
+      b15 = offH && offB ? BAU_OPTS[3] : offH ? BAU_OPTS[2] : BAU_OPTS[1];
+      note = ` B15 lấy theo lựa chọn cũ ở D9/D10: "${b15}".`;
+    }
+    const prot = ws.protection.protected, opts = prot ? JSON.parse(JSON.stringify(ws.protection.options)) : null;
+    if (prot) { ws.protection.unprotect(''); await ctx.sync(); }
+    try {
+      if (note) ws.getRange('B15').values = [[b15]];
+      d.dataValidation.clear();
+      d.formulas = [[BAU_D.D9], [BAU_D.D10]];
+      d.format.protection.locked = true; d.format.fill.color = '#EDEDED'; d.format.font.color = '#595959';
+      ws.getRange('C9:C10').values = [['Nhập số lượng ĐHĐCĐ quyết định bầu. Cột D tự tính theo ô B15 "Kỳ này có bầu cử?" – không nhập ở đây'],
+        ['Nhập số lượng ĐHĐCĐ quyết định bầu. Cột D tự tính theo ô B15 "Kỳ này có bầu cử?" – không nhập ở đây']];
+      await ctx.sync();
+    } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
+    await logNK('01_THONG_TIN!D9:D10', 'D9/D10 (bầu HĐQT/BKS Có/Không) đổi thành công thức tự tính theo B15 – chỉ còn một chỗ chọn.' + note, 'Cập nhật add-in v' + APP_VER);
+    return 'Đã thống nhất: D9/D10 ở 01_THONG_TIN nay tự tính theo ô "Kỳ này có bầu cử?" (B15) – chỉ cần chọn ở B15.' + note;
+  });
+}
+
 page('setup', {
   title: 'Thiết lập đại hội',
   async mount(el) {
     try { if (await ensureBauRow()) msg('Đã thêm tùy chọn "Kỳ này có bầu cử HĐQT / BKS?" vào 01_THONG_TIN (B15). Nhớ Lưu file (Ctrl+S).', 'ok'); }
     catch (e) { console.warn('ensureBauRow', e); msg(e.message, 'warn'); }
+    try { const m = await ensureBauLink(); if (m) { msg(m + ' Nhớ Lưu (Ctrl+S).', 'ok'); await loadState(); buildMenu(); buildNav(); } }
+    catch (e) { console.warn('ensureBauLink', e); msg('Chưa thống nhất được D9/D10 với B15: ' + e.message, 'warn'); }
     el.innerHTML = `<div class="small muted">Ghi vào sheet 01_THONG_TIN. Ô viền cam = đã sửa, chưa lưu.</div>
       <div id="stForm"></div>
       <div class="sticky-actions row"><button class="btn primary" id="stSave">LƯU THIẾT LẬP</button><button class="btn auto" id="stGo">Mở sheet</button></div>`;

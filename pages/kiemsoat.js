@@ -102,6 +102,7 @@ page('kiemsoat', {
       <div id="ksList"></div>`;
     this.f = 'pb';
     $('ksF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('ksF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.render(); });
+    try { const m = await ensureBauLink(); if (m) msg(m + ' Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ensureBauLink', e); }
     try { const p = await ksUpgrade(); if (p) msg('Đã nâng cấp 13_KIEM_SOAT: ' + p.join('; ') + '. Nhớ Lưu (Ctrl+S).', 'ok'); }
     catch (e) { console.warn('ksUpgrade', e); msg('Chưa nâng cấp được 13_KIEM_SOAT: ' + e.message, 'warn'); }
     await this.load();
