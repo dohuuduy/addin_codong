@@ -50,7 +50,7 @@ page('checkin', {
     setTimeout(() => $('ciQ').focus(), 0);
   },
   async load() {
-    const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], x: [SH.CD, `J5:M${R(SH.CD)}`], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
+    const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], x: [SH.CD, `J5:M${R(SH.CD)}`], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'], c: [SH.BC, 'C6:C12'] });
     this.data = r.d.map((v, i) => ({
       row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], e: v[4], ht: v[5], g: v[6], cpTD: v[7],
       rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], gq: v[12], t: v[13], kt: v[15],
@@ -72,7 +72,16 @@ page('checkin', {
     this.outs = Object.values(m);
     const [n, cp, tl] = r.b[0];
     const nErr = this.data.filter(x => String(x.kt).startsWith('LỖI')).length, nW = this.data.filter(x => String(x.kt).startsWith('CẢNH')).length;
-    $('ciSum').innerHTML = `<b>${esc(n)}</b> CĐ · <b>${fmtN(cp, 0)}</b> CP · <b>${fmtP(tl)}</b><br>${esc(r.k[0][0])}` +
+    // số thực tế (như dòng 3 của 02B: CP tham dự > 0) và số báo cáo 02C (chỉ tính CĐ check-in trước "Thời điểm chốt số liệu" C6)
+    const tong = num(r.c[6][0]), at = this.data.filter(x => num(x.cpTD) > 0);
+    const n2 = at.length, cp2 = at.reduce((s, x) => s + num(x.cpTD), 0);
+    const chot = r.c[0][0], chotTxt = isNum(chot) && chot > 0 ? (chot < 1 ? fmtDT(chot).slice(-5) : fmtDT(chot)) : (chot ? String(chot) : '');
+    const lech = chotTxt && (n2 !== num(n) || Math.round(cp2) !== Math.round(num(cp)));
+    $('ciSum').innerHTML = (lech
+      ? `Thực tế: <b>${n2}</b> CĐ · <b>${fmtN(cp2, 0)}</b> CP · <b>${fmtP(tong ? cp2 / tong : 0)}</b>` +
+        `<br><span class="muted">Báo cáo 02C (chốt lúc ${esc(chotTxt)}): ${esc(n)} CĐ · ${fmtN(cp, 0)} CP · ${fmtP(tl)}</span>`
+      : `<b>${esc(n)}</b> CĐ · <b>${fmtN(cp, 0)}</b> CP · <b>${fmtP(tl)}</b>`) +
+      `<br>${esc(r.k[0][0])}` +
       (nErr || nW ? `<br>${nErr ? `<span class="chip err">${nErr} lỗi</span> ` : ''}${nW ? `<span class="chip warn">${nW} cảnh báo</span>` : ''}` : '');
     this.renderList();
     if (this.cur) this.pick(this.cur.row, true);
