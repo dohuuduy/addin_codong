@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.9.1';
+const APP_VER = '1.10.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS

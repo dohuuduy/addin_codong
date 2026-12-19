@@ -45,12 +45,19 @@ page('chot', {
     });
     const [b44, b45, b46, b47] = r.tt.map(v => v[0]);
     $('chSt').innerHTML = `<div class="banner ${b45 === 'ĐÃ CHỐT' ? 'err' : 'ok'}">${esc(b45 || 'CHƯA CHỐT')}${b46 ? ' · ' + esc(b46) : ''}${b47 ? ' · ' + esc(fmtDT(b47)) : ''}</div>`;
-    const choH = r.jh.filter(v => String(v[0]).startsWith('CHỜ')).length, choB = r.jb.filter(v => String(v[0]).startsWith('CHỜ')).length;
-    this.cond = [
-      ['Kết quả HĐQT đủ điều kiện xác định (07!Q24)', () => r.qh[0][0] === true],
-      ['Kết quả BKS đủ điều kiện xác định (08!Q24)', () => r.qb[0][0] === true],
-      [`Không còn ứng viên "CHỜ…" (HĐQT ${choH}, BKS ${choB})`, () => choH + choB === 0]
-    ];
+    // Điều kiện chốt theo "Kỳ này có bầu cử" (01_THONG_TIN!B15) + tờ trình (nếu có)
+    const H = bauHas('hdqt') && S.bau !== 'none', B = bauHas('bks') && S.bau !== 'none';
+    const choH = H ? r.jh.filter(v => String(v[0]).startsWith('CHỜ')).length : 0, choB = B ? r.jb.filter(v => String(v[0]).startsWith('CHỜ')).length : 0;
+    this.cond = [];
+    if (H) this.cond.push(['Kết quả HĐQT đủ điều kiện xác định (07!Q24)', () => r.qh[0][0] === true]);
+    if (B) this.cond.push(['Kết quả BKS đủ điều kiện xác định (08!Q24)', () => r.qb[0][0] === true]);
+    if (H || B) this.cond.push([`Không còn ứng viên "CHỜ…" (${[H ? 'HĐQT ' + choH : '', B ? 'BKS ' + choB : ''].filter(Boolean).join(', ')})`, () => choH + choB === 0]);
+    const ex = await sheetsExist([SH.TTR]);
+    if (ex[SH.TTR]) {
+      const t = await read({ i: [SH.TTR, 'I3:I4'], n: [SH.TTR, 'B6:B35'] });
+      if (t.n.some(v => v[0] !== '')) this.cond.push(['Biểu quyết tờ trình có kết quả chính thức (15_TO_TRINH!I3)', () => t.i[0][0] === true]);
+    }
+    if (!this.cond.length) this.cond.push(['Có ít nhất một nội dung để chốt (bầu cử hoặc tờ trình)', () => false]);
     this.ksBad = r.ks[0][5] === 'KHÔNG HỢP LỆ';
     this.renderCond();
     this.locked = b45 === 'ĐÃ CHỐT';

@@ -36,7 +36,7 @@ page('checkin', {
     const r = await read({ d: [SH.CI, 'A6:P620'], x: [SH.CD, 'J5:M619'], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
     this.data = r.d.map((v, i) => ({
       row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], e: v[4], ht: v[5], g: v[6], cpTD: v[7],
-      rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], kt: v[15],
+      rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], gq: v[12], t: v[13], kt: v[15],
       dk: String(r.x[i] ? r.x[i][0] : ''), sdt: String(r.x[i] ? r.x[i][1] : ''), dc: r.x[i] ? r.x[i][2] : '', lk: r.x[i] && String(r.x[i][3]).trim() ? 'x' : ''
     })).filter(x => x.ma);
     this.data.forEach(x => { x.key = norm(x.ten + ' ' + x.ma + ' ' + x.dk + ' ' + x.sdt); x.dg = [x.ma, x.dk, x.sdt].map(s => s.replace(/\D/g, '')).join(' '); });
@@ -135,12 +135,20 @@ page('checkin', {
       if (!Number.isInteger(G) || G <= 0 || G > num(cur.cp)) return msg('CP ủy quyền phải > 0 và ≤ CP sở hữu', 'err');
     }
     const row = cur.row, ten = `${cur.stt}. ${cur.ten}`;
+    const sua = !!cur.ht && num(cur.t) > 0;              // đã check-in trước đó → giữ nguyên giờ đến (báo cáo khai mạc 02C lọc theo giờ này)
+    const M = type >= 2 ? ($('ciGq').checked ? 'Đã nhận' : 'Chưa nhận') : '';
     try {
-      await write([
+      const list = [
         [SH.CI, `E${row}`, [[type]]], [SH.CI, `G${row}`, [[G]]], [SH.CI, `I${row}`, [[I]]], [SH.CI, `J${row}:K${row}`, [[J, K]]],
-        [SH.CI, `M${row}`, [[type >= 2 ? ($('ciGq').checked ? 'Đã nhận' : 'Chưa nhận') : '']]],
-        [SH.CI, `N${row}:O${row}`, [[nowSerial(), S.user]]]
-      ]);
+        [SH.CI, `M${row}`, [[M]]]
+      ];
+      if (!sua) list.push([SH.CI, `N${row}:O${row}`, [[nowSerial(), S.user]]]);
+      await write(list);
+      if (sua) {
+        const truoc = `${cur.ht}${cur.ht !== HT1 && cur.nhan ? ' → ' + cur.nhan : ''}${cur.g !== '' ? ' · ' + fmtN(cur.g, 0) + ' CP' : ''}${cur.gq ? ' · giấy UQ: ' + cur.gq : ''}`;
+        const sau = `${[HT1, HT2, HT3][type - 1]}${type === 2 ? ' → ' + this.rcd.label : type === 3 ? ' → ' + J : ''}${G !== '' ? ' · ' + fmtN(G, 0) + ' CP' : ''}${M ? ' · giấy UQ: ' + M : ''}`;
+        if (truoc !== sau) await logNK(`02B_CHECKIN dòng ${row}`, `Sửa check-in ${ten}: ${truoc} ⇒ ${sau}`, 'Giữ nguyên giờ check-in ban đầu');
+      }
       const chk = await read({ v: [SH.CI, `F${row}:P${row}`] });
       if (type === 3 && chk.v[0][4] !== J) throw new Error('Họ tên chưa được ghi vào sheet');
     } catch (e) { return fail(e); }
@@ -154,6 +162,16 @@ page('checkin', {
   async undo() {
     const cur = this.cur; if (!cur) return;
     if (!requireUser() || !requireUnlocked()) return;
+    // Đã có phiếu bầu / phiếu biểu quyết đã nhập → hủy check-in sẽ làm phiếu thành "LỖI NHẬP"
+    try {
+      const ex = await sheetsExist([SH.KBQ]);
+      const r = await read(Object.assign({ dk: [SH.DK, 'B6:L305'] }, ex[SH.KBQ] ? { bq: [SH.KBQ, `B${KBQ_FIRST}:B${KBQ_LAST}`] } : {}));
+      const d = r.dk.find(v => String(v[0]) === cur.ma), co = [];
+      if (d && d[9] === 'Đã thu') co.push('phiếu bầu HĐQT');
+      if (d && d[10] === 'Đã thu') co.push('phiếu bầu BKS');
+      if (r.bq && r.bq.some(v => v[0] !== '' && bqNo(v[0]) === num(cur.stt))) co.push('phiếu biểu quyết tờ trình');
+      if (co.length) return msg(`Không hủy được: ${cur.ten} đã có ${co.join(', ')} được nhập. Xóa phiếu ở màn Kiểm phiếu trước (nếu phiếu thật sự không hợp lệ), rồi mới hủy check-in.`, 'err');
+    } catch (e) { return fail(e); }
     if (!confirm2($('ciUndo'), 'Bấm lại để hủy')) return;
     const row = cur.row, ten = `${cur.stt}. ${cur.ten}`;
     try {
