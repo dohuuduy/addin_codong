@@ -78,7 +78,7 @@ page('codong', {
       <input id="cdQ" class="search" placeholder="Tìm: tên (không dấu được) / mã CĐ / số ĐKSH / SĐT / STT…" autocomplete="off">
       <div class="seg" id="cdF"><button data-f="all" class="on">Tất cả</button><button data-f="td">Đã dự họp</button><button data-f="lk">Đã lưu ký</button><button data-f="nlk">Chưa lưu ký</button><button data-f="err">Lỗi / lưu ý</button></div>
       <div id="cdCount" class="small muted"></div>
-      <div id="cdList" class="scrollList"></div>
+      <div id="cdList"></div>
       <div id="cdEdit" class="card" hidden></div>
       <h3>Cập nhật ĐKSH / SĐT / địa chỉ / lưu ký theo mã cổ đông</h3>
       <div class="small muted">Dùng được cả khi đã check-in. Trong Excel chọn các cột theo đúng thứ tự <b>Mã CĐ | Số ĐKSH | SĐT | Địa chỉ | Lưu ký</b> (có thể chỉ chọn 2–4 cột đầu; cột Lưu ký ghi x / có / 1 nếu đã lưu ký) → Ctrl+C → dán vào ô dưới. Ô để trống sẽ <b>không</b> xóa thông tin cũ.</div>
@@ -138,13 +138,19 @@ page('codong', {
     if (this.filter === 'lk') L = L.filter(x => x.lk);
     if (this.filter === 'nlk') L = L.filter(x => !x.lk);
     if (this.filter === 'err') L = L.filter(x => String(x.kt).startsWith('LỖI') || (x.kt2 && x.kt2 !== 'OK'));
-    $('cdCount').textContent = `${L.length} / ${this.rows.length} cổ đông – cuộn để xem hết, bấm vào dòng để xem chi tiết`;
-    // danh sách gọn: chỉ thông tin cần khi đại hội (ĐKSH, số CP, đã dự họp); chi tiết xem trong form riêng
-    $('cdList').innerHTML = L.map(x => `<div class="item cdi ${num(x.td) > 0 ? 'done' : ''}" data-r="${x.row}">
-      ${lkIcon(x.lk)}
-      ${esc(x.stt)}. ${esc(x.ten)}
-      <small>ĐKSH ${x.dk ? esc(x.dk) : '<span class="muted">—</span>'} · <span class="cpn">${fmtN(x.cp, 0)}</span> CP${num(x.td) > 0 ? ' · ✔ dự họp' : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('') || '<i class="muted pad">Không có dòng nào</i>';
-    $('cdList').querySelectorAll('.item').forEach(d => d.onclick = () => showCD(+d.dataset.r, r => this.edit(r)));
+    $('cdCount').textContent = `${L.length} / ${this.rows.length} cổ đông – bấm tiêu đề cột để sắp xếp, bấm vào dòng để xem chi tiết`;
+    // bảng gọn: chỉ thông tin cần khi đại hội (ĐKSH, số CP, đã dự họp); chi tiết xem trong form riêng
+    sortTable($('cdList'), {
+      id: 'codong', rows: L, key: x => x.row, def: ['stt', 1], rowCls: x => num(x.td) > 0 ? 'ok' : '',
+      onRow: x => showCD(x.row, r => this.edit(r)),
+      cols: [
+        { k: 'stt', label: 'STT', n: true },
+        { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) + ' ' + lkIcon(x.lk) + (String(x.kt).startsWith('LỖI') ? ' ' + chip(x.kt) : '') },
+        { k: 'dk', label: 'ĐKSH', html: x => x.dk ? `<small>${esc(x.dk)}</small>` : '<span class="muted">—</span>' },
+        { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
+        { k: 'td', label: 'Dự họp', n: true, sv: x => num(x.td), html: x => num(x.td) > 0 ? '<span class="cis">✔</span>' : '' }
+      ]
+    });
   },
   async setLk(row, on, box) {
     if (!requireUser() || !requireUnlocked()) { box.checked = !on; return; }

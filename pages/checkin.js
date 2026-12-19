@@ -142,7 +142,9 @@ page('checkin', {
         { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) + ' ' + lkIcon(x.lk) },
         { k: 'dk', label: 'ĐKSH', html: x => `<small>${esc(x.dk)}</small>` },
         { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
-        { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) + (x.ht !== HT1 && x.nhan ? ' → ' + esc(x.nhan) : '') : `<button class="btn mini" data-act="${x.row}" title="Check-in trực tiếp ngay (1 bấm)">✔ Trực tiếp</button>`) + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
+        { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0
+            ? `<span class="cis${x.ht === HT1 ? '' : ' uq'}" title="${esc(x.ht + (x.ht !== HT1 && x.nhan ? ' → ' + x.nhan : ''))}">${x.ht === HT1 ? '✔ TT' : x.ht === HT2 ? '✔ UQ' : '✔ UQ ngoài'}</span>`
+            : `<button class="qk" data-act="${x.row}" title="Check-in trực tiếp ngay (1 bấm)">✔</button>`) + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
       ]
     });
     if (this.hi != null) { const tr = document.querySelector('#ciList tbody tr'); if (tr) tr.classList.add('hi'); }

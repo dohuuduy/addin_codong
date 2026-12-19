@@ -390,3 +390,14 @@ table.st tr.ok td:nth-last-child(1) { color: var(--okfg); }
 table.st tr.hi td { background: #DBEAFE !important; box-shadow: inset 0 0 0 9999px rgba(29,95,180,.04); }
 table.st tr.hi td:first-child { box-shadow: inset 3px 0 0 var(--blue); }
 .btn.mini { padding: 2px 8px; font-size: 11.5px; min-height: 0; line-height: 1.6; width: auto; }
+/* v1.16: tiêu đề bảng cố định khi cuộn; nút check-in nhanh gọn */
+.stwrap { max-height: min(70vh, 640px); border: 1px solid var(--line); background: var(--surface); }
+body.win .stwrap { max-height: 72vh; }
+table.st { overflow: visible; border: 0; width: 100%; }
+table.st thead th { position: sticky; top: 0; z-index: 3; background: #EEF3F9; box-shadow: inset 0 -1px 0 var(--line); }
+table.st td { padding: 5px 6px; vertical-align: middle; }
+table.st td:last-child, table.st th:last-child { white-space: nowrap; }
+.qk { width: 26px; height: 22px; padding: 0; border: 1px solid #86EFAC; background: #F0FDF4; color: #15803D; border-radius: 6px; font-size: 12px; line-height: 1; cursor: pointer; }
+.qk:hover, .qk:focus-visible { background: #16A34A; border-color: #16A34A; color: #fff; outline: none; }
+.cis { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 10.5px; font-weight: 600; background: #DCFCE7; color: #166534; white-space: nowrap; }
+.cis.uq { background: #E0E7FF; color: #3730A3; }
