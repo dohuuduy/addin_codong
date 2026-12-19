@@ -16,7 +16,7 @@ page('ungvien', {
     await this.load();
   },
   async load() {
-    const r = await read({ d: [SH.UV, 'A5:L44'], kp: [SH.KPH, 'B6:B305'], kb: [SH.KPB, 'B6:B305'], ngay: [SH.TT, 'B5'], seats: [SH.TT, 'B9:B10'] });
+    const r = await read({ d: [SH.UV, 'A5:L44'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`], ngay: [SH.TT, 'B5'], seats: [SH.TT, 'B9:B10'] });
     this.rows = r.d.map((v, i) => ({ row: 5 + i, stt: v[0], nhom: v[1], ma: v[2], ten: v[3], dv: v[4], gc: v[5], kt: v[8], loai: v[9], ngay: v[10], xn: v[11] }));
     this.used = this.rows.filter(x => x.nhom || x.ma || x.ten);
     this.nBallot = { 'HĐQT': r.kp.filter(x => x[0] !== '').length, 'BKS': r.kb.filter(x => x[0] !== '').length };

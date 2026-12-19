@@ -15,7 +15,7 @@ page('phieu', {
     await this.load();
   },
   async load() {
-    const r = await read({ d: [SH.DK, 'A6:O305'], s: [SH.DK, 'A3:L3'] });
+    const r = await read({ d: [SH.DK, `A6:O${R(SH.DK)}`], s: [SH.DK, 'A3:L3'] });
     this.rows = r.d.map((v, i) => ({ row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[4], fh: v[5], gh: v[6], fb: v[7], gb: v[8], kh: v[10], kb: v[11], ht: v[13], ng: v[14] })).filter(x => x.ma);
     const s = r.s[0];
     $('dkSum').innerHTML = `<div class="kv"><div>Cổ đông / đại diện</div><div>${esc(s[1])}</div>

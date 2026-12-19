@@ -54,7 +54,7 @@ page('setup', {
   },
   async load(quiet) {
     if (quiet && this.dirty()) return; // đang sửa thì không ghi đè
-    const r = await read({ a: [SH.TT, 'A1:C56'], kp: [SH.KPH, 'B6:B305'], kb: [SH.KPB, 'B6:B305'] });
+    const r = await read({ a: [SH.TT, 'A1:C56'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
     this.vals = {}; this.nPhieu = r.kp.filter(x => x[0] !== '').length + r.kb.filter(x => x[0] !== '').length;
     let html = this.nPhieu ? `<div class="banner warn">Đã nhập ${this.nPhieu} phiếu bầu. Đổi số thành viên cần bầu (B9/B10) hoặc tiêu chí phiếu sẽ làm thay đổi kết quả các phiếu đã nhập.</div>` : '';
     for (const [g, fs] of SETUP_GROUPS) {

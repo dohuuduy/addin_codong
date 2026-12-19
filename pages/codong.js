@@ -19,12 +19,12 @@ async function cdEnsureCols() {
       h.values = [CD_EXT_HEAD];
       h.format.fill.color = '#1F4E78'; h.format.font.color = '#FFFFFF'; h.format.font.bold = true;
       h.format.wrapText = true; h.format.verticalAlignment = 'Center'; h.format.horizontalAlignment = 'Center';
-      const d = ws.getRange('J5:M619');
+      const L = R(SH.CD), d = ws.getRange(`J5:M${L}`);
       d.format.protection.locked = false;              // ô nhập – vẫn sửa được khi sheet bảo vệ
       d.format.fill.color = '#FFFDE7';
-      ws.getRange('J5:K619').numberFormat = Array.from({ length: 615 }, () => ['@', '@']);   // giữ số 0 đầu CCCD/SĐT
-      ws.getRange('M5:M619').format.horizontalAlignment = 'Center';
-      ws.getRange('M5:M619').dataValidation.rule = { list: { inCellDropDown: true, source: 'x' } };
+      ws.getRange(`J5:K${L}`).numberFormat = Array.from({ length: L - 4 }, () => ['@', '@']);   // giữ số 0 đầu CCCD/SĐT
+      ws.getRange(`M5:M${L}`).format.horizontalAlignment = 'Center';
+      ws.getRange(`M5:M${L}`).dataValidation.rule = { list: { inCellDropDown: true, source: 'x' } };
       [['J', 150], ['K', 95], ['L', 260], ['M', 60]].forEach(([c, w]) => { ws.getRange(c + ':' + c).format.columnWidth = w; });
       await ctx.sync();
     } finally {
@@ -99,10 +99,11 @@ page('codong', {
     $('cdUpd2').onclick = () => this.doUpd();
     try { if (await cdEnsureCols()) msg('Đã thêm 4 cột mới vào 02_CO_DONG (J:M): Số ĐKSH, Số điện thoại, Địa chỉ, Lưu ký. Nhớ Lưu file (Ctrl+S).', 'ok'); }
     catch (e) { console.warn('cdEnsureCols', e); msg('Chưa thêm được 4 cột ĐKSH/SĐT/địa chỉ/lưu ký vào 02_CO_DONG: ' + e.message, 'warn'); }
+    await capCheck();                                  // danh sách đông hơn sức chứa các sheet phiếu → tự mở rộng
     await this.load();
   },
   async load() {
-    const r = await read({ d: [SH.CD, 'A5:M619'], s: [SH.CD, 'D3:F3'], ci: [SH.CI, 'E6:O620'], kp: [SH.KPH, 'B6:B305'], kb: [SH.KPB, 'B6:B305'] });
+    const r = await read({ d: [SH.CD, `A5:M${R(SH.CD)}`], s: [SH.CD, 'D3:F3'], ci: [SH.CI, `E6:O${R(SH.CI)}`], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
     this.rows = r.d.map((v, i) => ({
       row: 5 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], td: v[4], kt: v[5], gc: v[6], kt2: v[7],
       dk: String(v[9] == null ? '' : v[9]), sdt: String(v[10] == null ? '' : v[10]), dc: v[11], lk: lkVal(v[12])
@@ -114,7 +115,7 @@ page('codong', {
     const nErr = this.rows.filter(x => String(x.kt).startsWith('LỖI') || String(x.kt2).startsWith('LỖI') || x.kt2 === 'THIẾU MÃ/TÊN').length;
     const nNote = this.rows.filter(x => x.kt2 && x.kt2 !== 'OK').length - this.rows.filter(x => String(x.kt2).startsWith('LỖI') || x.kt2 === 'THIẾU MÃ/TÊN').length;
     const nLk = this.rows.filter(x => x.lk).length, cpLk = this.rows.filter(x => x.lk).reduce((s, x) => s + num(x.cp), 0);
-    $('cdSum').innerHTML = `<div class="kv"><div>Số cổ đông</div><div>${this.rows.length} / 615</div>
+    $('cdSum').innerHTML = `<div class="kv"><div>Số cổ đông</div><div>${this.rows.length} <span class="muted small">(sức chứa ${capOf(SH.CD)} dòng)</span></div>
       <div>Tổng CP có quyền BQ</div><div>${fmtN(r.s[0][0], 0)}</div><div>CP tham dự</div><div>${fmtN(r.s[0][1], 0)} (${fmtP(r.s[0][2])})</div>
       <div>Đã lưu ký</div><div>${nLk} CĐ · ${fmtN(cpLk, 0)} CP</div>
       <div>Dòng có lỗi</div><div>${nErr ? `<span class="chip err">${nErr}</span>` : '<span class="chip ok">0</span>'}</div>
@@ -210,14 +211,14 @@ page('codong', {
   async doUpd() {
     if (!requireUser() || !requireUnlocked()) return;
     const { out } = this.parseUpd(); if (!out.length) return;
-    // ghi cả khối J5:M619 một lần (giữ giá trị cũ ở ô không có dữ liệu mới)
-    const cur = (await read({ e: [SH.CD, 'J5:M619'] })).e;
+    // ghi cả khối J:M một lần (giữ giá trị cũ ở ô không có dữ liệu mới)
+    const addr = `J5:M${R(SH.CD)}`, cur = (await read({ e: [SH.CD, addr] })).e;
     out.forEach(u => {
       const v = cur[u.x.row - 5];
       if (u.dk) v[0] = u.dk; if (u.sdt) v[1] = u.sdt; if (u.dc) v[2] = u.dc; if (u.lk != null) v[3] = u.lk;
     });
     try {
-      await write([[SH.CD, 'J5:M619', cur]]);
+      await write([[SH.CD, addr, cur]]);
       await logNK('02_CO_DONG!J:M', `Cập nhật ĐKSH/SĐT/địa chỉ/lưu ký cho ${out.length} cổ đông qua add-in`, '');
       $('cdPaste2').value = ''; $('cdUpd2').disabled = true; $('cdImpMsg2').innerHTML = '';
       await this.load(); msg(`Đã cập nhật thông tin cho ${out.length} cổ đông.`, 'ok');
@@ -235,7 +236,6 @@ page('codong', {
       if (seen.has(ma)) errs.push(`Dòng ${i + 1}: trùng mã ${ma}`); seen.add(ma);
       out.push([ma, ten, Number(cpS), (c[3] || '').trim(), (c[4] || '').trim(), (c[5] || '').trim(), lkVal(c[6])]);
     });
-    if (out.length > 615) errs.push(`Có ${out.length} dòng – tối đa 615`);
     return { out, errs };
   },
   checkPaste() {
@@ -243,7 +243,7 @@ page('codong', {
     const tot = out.reduce((s, r) => s + r[2], 0), nEx = out.filter(r => r[3] || r[4] || r[5] || r[6]).length;
     const block = this.hasCheckin || this.hasBallot;
     $('cdImpMsg').innerHTML = (errs.length ? `<div class="err pad">${errs.slice(0, 10).map(esc).join('<br>')}${errs.length > 10 ? '<br>…' : ''}</div>` :
-      `<div class="ok pad">${out.length} cổ đông · tổng ${fmtN(tot, 0)} CP${nEx ? ` · ${nEx} dòng có ĐKSH/SĐT/địa chỉ/lưu ký` : ''}</div>`) +
+      `<div class="ok pad">${out.length} cổ đông · tổng ${fmtN(tot, 0)} CP${nEx ? ` · ${nEx} dòng có ĐKSH/SĐT/địa chỉ/lưu ký` : ''}${out.length > capOf(SH.CD) || capShort(out.length).length ? `<br>File hiện chứa ${capOf(SH.CD)} dòng – khi nhập, add-in sẽ tự mở rộng các sheet lên ${capTarget(out.length)} dòng.` : ''}</div>`) +
       (block ? '<div class="err pad">Không thể thay danh sách: đã có dữ liệu check-in hoặc phiếu bầu. Muốn bổ sung ĐKSH/SĐT/địa chỉ/lưu ký thì dùng mục "Cập nhật … theo mã cổ đông" ở trên.</div>' : '');
     $('cdImport').disabled = !!errs.length || !out.length || block;
   },
@@ -251,10 +251,13 @@ page('codong', {
     if (!requireUser() || !requireUnlocked()) return;
     if (!confirm2($('cdImport'), 'Bấm lại để THAY TOÀN BỘ danh sách')) return;
     const { out, errs } = this.parsePaste(); if (errs.length || !out.length) return;
-    const data = [], ext = []; for (let i = 0; i < 615; i++) { const o = out[i] || ['', '', '', '', '', '', '']; data.push(o.slice(0, 3)); ext.push(o.slice(3, 7)); }
-    const notes = data.map(() => ['']);
     try {
-      await write([[SH.CD, 'B5:D619', data], [SH.CD, 'G5:G619', notes], [SH.CD, 'J5:M619', ext]]);
+      if (capShort(out.length).length) { msg(`Đang mở rộng các sheet cho ${out.length} cổ đông…`, 'info'); await ensureCap(out.length); }
+      const L = R(SH.CD), n = L - 4;
+      const data = [], ext = []; for (let i = 0; i < n; i++) { const o = out[i] || ['', '', '', '', '', '', '']; data.push(o.slice(0, 3)); ext.push(o.slice(3, 7)); }
+      const notes = data.map(() => ['']);
+      await write([[SH.CD, `B5:D${L}`, data], [SH.CD, `G5:G${L}`, notes], [SH.CD, `J5:M${L}`, ext]]);
+      await loadCap(true);
       await logNK('02_CO_DONG', `Nhập danh sách ${out.length} cổ đông qua add-in`, 'Dữ liệu chốt quyền');
       $('cdPaste').value = ''; $('cdImport').disabled = true; $('cdImpMsg').innerHTML = '';
       await this.load(); msg(`Đã nhập ${out.length} cổ đông. Kiểm tra lại 01_THONG_TIN B6/B7 (CP phát hành/quỹ).`, 'ok');

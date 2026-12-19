@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.10.0';
+const APP_VER = '1.11.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -163,6 +163,91 @@ async function logNK(area, content, reason, file) {
     await write([[SH.NK, `B${row}:G${row}`, [[nowSerial(), S.user || '', area || '', content || '', reason || '', file || '']]]]);
   } catch (e) { console.warn('logNK', e); }
 }
+// ---- Sức chứa động: số dòng các sheet theo danh sách cổ đông từng năm ----
+// Mỗi vùng: [sheet, dòng đầu, dòng cuối mặc định]. Dòng cuối thật được dò theo công thức ở cột A.
+const CAP_BLOCKS = [['02_CO_DONG', 5, 619], ['02B_CHECKIN', 6, 620], ['04_DANG_KY', 6, 305], ['05_KP_HDQT', 6, 305], ['06_KP_BKS', 6, 305],
+  ['09A_KP_BL_HDQT', 6, 305], ['09B_KP_BL_BKS', 6, 305], ['16_KP_TO_TRINH', 6, 305]];
+const CAP = { last: {}, n: 0, done: false };
+const R = s => CAP.last[s] || (CAP_BLOCKS.find(b => b[0] === s) || [0, 0, 305])[2];   // dòng cuối của vùng dữ liệu
+const capOf = s => { const b = CAP_BLOCKS.find(x => x[0] === s); return R(s) - b[1] + 1; };
+const capTarget = n => Math.ceil((n + 20) / 50) * 50;                                       // dư ≥ 20 dòng, làm tròn 50
+async function loadCap(force) {
+  if (CAP.done && !force) return CAP;
+  await Excel.run(async ctx => {
+    const L = CAP_BLOCKS.map(([s]) => { const ws = ctx.workbook.worksheets.getItemOrNullObject(s); return { s, ws }; });
+    await ctx.sync();
+    // vùng đã dùng gồm cả định dạng (dòng công thức trả "" vẫn được tính); quét tối đa 20.000 dòng
+    L.forEach(x => { if (!x.ws.isNullObject) { x.ur = x.ws.getUsedRange(false); x.ur.load('rowIndex,rowCount'); } });
+    await ctx.sync();
+    L.forEach(x => {
+      if (!x.ur) return;
+      const b = CAP_BLOCKS.find(y => y[0] === x.s), end = Math.min(x.ur.rowIndex + x.ur.rowCount, 20000);
+      x.a = x.ws.getRange(`A${b[1]}:A${Math.max(end, b[2], b[1])}`); x.a.load('formulas');
+    });
+    await ctx.sync();
+    L.forEach(x => {
+      if (!x.a) return;
+      const b = CAP_BLOCKS.find(y => y[0] === x.s); let last = b[1] - 1;
+      (x.a.formulas || []).forEach((v, i) => { if (String(v[0]).startsWith('=')) last = b[1] + i; });
+      CAP.last[x.s] = last >= b[1] ? last : b[2];          // không dò được công thức → dùng số dòng mặc định
+    });
+    const b2 = ctx.workbook.worksheets.getItem('02_CO_DONG').getRange(`B5:B${R('02_CO_DONG')}`); b2.load('values'); await ctx.sync();
+    CAP.n = b2.values.filter(v => String(v[0]).trim() !== '').length;
+  });
+  CAP.done = true;
+  return CAP;
+}
+// các vùng còn thiếu chỗ so với số dòng cần (need = số cổ đông hoặc số dòng sắp nhập)
+const capShort = need => CAP_BLOCKS.filter(b => CAP.last[b[0]] && capOf(b[0]) < need).map(b => b[0]);
+// Mở rộng: chèn dòng ngay TRƯỚC dòng cuối của mỗi vùng → mọi công thức tham chiếu cả vùng (ở mọi sheet) tự giãn theo;
+// sau đó chép công thức của dòng mẫu (dòng ngay trên vùng chèn) xuống các dòng mới. Định dạng, ô mở khóa, danh sách chọn đi theo dòng trên.
+async function ensureCap(need) {
+  await loadCap(true);
+  const target = capTarget(need), todo = CAP_BLOCKS.filter(b => CAP.last[b[0]] && capOf(b[0]) < target);
+  if (!todo.length) return 0;
+  if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on)) throw new Error('Dữ liệu đang chốt/khóa – mở chốt trước khi mở rộng sức chứa.');
+  await Excel.run(async ctx => {
+    const J = todo.map(([s, first]) => {
+      const ws = ctx.workbook.worksheets.getItem(s), last = R(s), k = target - (last - first + 1);
+      ws.protection.load('protected,options'); const ur = ws.getUsedRange(false); ur.load('columnIndex,columnCount');
+      return { s, ws, first, last, k, ur };
+    });
+    await ctx.sync();
+    J.forEach(j => { j.opt = j.ws.protection.protected ? JSON.parse(JSON.stringify(j.ws.protection.options)) : null; if (j.opt) j.ws.protection.unprotect(''); });
+    await ctx.sync();
+    try {
+      // chèn TRƯỚC dòng cuối của mọi vùng trong cùng một lần, rồi mới chép công thức (giữ khớp 02 ↔ 02B dòng+1)
+      J.forEach(j => j.ws.getRange(`${j.last}:${j.last + j.k - 1}`).insert(Excel.InsertShiftDirection.down));
+      await ctx.sync();
+      J.forEach(j => { j.nc = j.ur.columnIndex + j.ur.columnCount; j.tpl = j.ws.getRange(`A${j.last - 1}:${colLetter(j.nc - 1)}${j.last - 1}`); j.tpl.load('formulasR1C1'); });
+      await ctx.sync();
+      J.forEach(j => j.tpl.formulasR1C1[0].forEach((f, c) => {
+        if (!String(f).startsWith('=')) return;
+        const col = colLetter(c);
+        j.ws.getRange(`${col}${j.last}:${col}${j.last + j.k - 1}`).formulasR1C1 = Array.from({ length: j.k }, () => [f]);
+      }));
+      await ctx.sync();
+    } finally {
+      J.forEach(j => { if (j.opt) j.ws.protection.protect(j.opt); });   // luôn bảo vệ lại, kể cả khi lỗi giữa chừng
+      await ctx.sync();
+    }
+  });
+  await loadCap(true);
+  await logNK(todo.map(b => b[0]).join(', '),`Mở rộng sức chứa lên ${target} dòng (danh sách ${need} cổ đông)`, 'Tự động theo danh sách cổ đông');
+  return target;
+}
+// Gọi khi mở Tổng quan / Danh sách cổ đông / Check-in: danh sách đông hơn sức chứa → tự mở rộng (chỉ thêm dòng, không đổi dữ liệu)
+async function capCheck() {
+  try {
+    await loadCap();
+    const sh = capShort(CAP.n); if (!sh.length) return false;
+    if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on)) { msg(`Danh sách có ${CAP.n} cổ đông nhưng ${sh.join(', ')} chỉ chứa ${Math.min(...sh.map(capOf))} dòng – mở chốt để add-in mở rộng.`, 'warn'); return false; }
+    msg(`Đang mở rộng ${sh.length} sheet cho ${CAP.n} cổ đông…`, 'info');
+    const t = await ensureCap(CAP.n);
+    msg(`Đã mở rộng sức chứa các sheet lên ${t} dòng (danh sách ${CAP.n} cổ đông; trước đó ${sh.join(', ')} không đủ chỗ). Nhớ Lưu file (Ctrl+S).`, 'ok');
+    return true;
+  } catch (e) { console.warn('capCheck', e); msg('Chưa mở rộng được sức chứa: ' + e.message, 'warn'); return false; }
+}
 // ---- Kỳ này có bầu cử? (01_THONG_TIN!B15) – quyết định hiện/ẩn các màn bầu cử ----
 const BAU_OPTS = ['Có – bầu HĐQT và BKS', 'Chỉ bầu HĐQT', 'Chỉ bầu BKS', 'Không bầu cử'];
 const bauMode = v => { v = String(v == null ? '' : v); return v.startsWith('Không') ? 'none' : v.startsWith('Chỉ bầu HĐQT') ? 'hdqt' : v.startsWith('Chỉ bầu BKS') ? 'bks' : 'both'; };
@@ -170,6 +255,7 @@ const BAU_PAGES = ['ungvien', 'phieu', 'kiemphieu', 'ketqua', 'bienban'];
 const pageOn = id => !(S.bau === 'none' && BAU_PAGES.includes(id));
 const bauHas = g => !S.bau || S.bau === 'both' || S.bau === g;          // g: 'hdqt' | 'bks'
 async function loadState() {
+  try { await loadCap(); } catch (e) { console.warn('loadCap', e); }
   const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'], bau: [SH.TT, 'A15:B15'] });
   S.bau = String(r.bau[0][0]).startsWith('Kỳ này có bầu') ? bauMode(r.bau[0][1]) : 'both';
   S.locked = r.st[0][0] === 'ĐÃ CHỐT';

@@ -29,11 +29,12 @@ page('checkin', {
     $('ciT').querySelectorAll('button').forEach(b => b.onclick = () => this.setType(b.dataset.t));
     $('ciSave').onclick = () => this.save();
     $('ciUndo').onclick = () => this.undo();
+    await capCheck();
     await this.load();
     setTimeout(() => $('ciQ').focus(), 0);
   },
   async load() {
-    const r = await read({ d: [SH.CI, 'A6:P620'], x: [SH.CD, 'J5:M619'], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
+    const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], x: [SH.CD, `J5:M${R(SH.CD)}`], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'] });
     this.data = r.d.map((v, i) => ({
       row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], e: v[4], ht: v[5], g: v[6], cpTD: v[7],
       rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], gq: v[12], t: v[13], kt: v[15],
@@ -165,7 +166,7 @@ page('checkin', {
     // Đã có phiếu bầu / phiếu biểu quyết đã nhập → hủy check-in sẽ làm phiếu thành "LỖI NHẬP"
     try {
       const ex = await sheetsExist([SH.KBQ]);
-      const r = await read(Object.assign({ dk: [SH.DK, 'B6:L305'] }, ex[SH.KBQ] ? { bq: [SH.KBQ, `B${KBQ_FIRST}:B${KBQ_LAST}`] } : {}));
+      const r = await read(Object.assign({ dk: [SH.DK, `B6:L${R(SH.DK)}`] }, ex[SH.KBQ] ? { bq: [SH.KBQ, `B${KBQ_FIRST}:B${R(SH.KBQ)}`] } : {}));
       const d = r.dk.find(v => String(v[0]) === cur.ma), co = [];
       if (d && d[9] === 'Đã thu') co.push('phiếu bầu HĐQT');
       if (d && d[10] === 'Đã thu') co.push('phiếu bầu BKS');

@@ -122,7 +122,7 @@ page('ky', {
         wb.worksheets.getItem(SH.BC).getRange('C5:C7').values = [[1], [''], ['']];
         if (hasTT) { // biểu quyết tờ trình: luôn xóa phiếu; tờ trình tùy chọn giữ
           const k = wb.worksheets.getItem(SH.KBQ);
-          [`B${KBQ_FIRST}:B${KBQ_LAST}`, `F${KBQ_FIRST}:${TT_LAST_COL}${KBQ_LAST}`, `AJ${KBQ_FIRST}:AL${KBQ_LAST}`].forEach(a => k.getRange(a).clear(Excel.ClearApplyTo.contents));
+          [`B${KBQ_FIRST}:B${R(SH.KBQ)}`, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`, `AJ${KBQ_FIRST}:AL${R(SH.KBQ)}`].forEach(a => k.getRange(a).clear(Excel.ClearApplyTo.contents));
           const t = wb.worksheets.getItem(SH.TTR);
           t.getRange('C3:C4').values = [['Đang kiểm phiếu'], ['']];
           if (!keepTT) t.getRange('B6:F35').clear(Excel.ClearApplyTo.contents);

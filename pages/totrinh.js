@@ -9,7 +9,8 @@ page('totrinh', {
   async load() {
     const ex = await sheetsExist([SH.TTR, SH.KBQ]);
     if (!ex[SH.TTR] || !ex[SH.KBQ]) return this.renderInit();
-    const r = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:R35'], am: [SH.KBQ, `F${KBQ_FIRST}:${TT_LAST_COL}${KBQ_LAST}`], b11: [SH.TT, 'B11'] });
+    if (!this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: thêm lựa chọn "Không tính" (cổ đông có lợi ích liên quan). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
+    const r = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:R35'], am: [SH.KBQ, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`], b11: [SH.TT, 'B11'] });
     this.r = r;
     this.list = r.t.map((v, i) => ({ n: i + 1, row: 6 + i, v })).filter(x => x.v[1] !== '');
     // số phiếu đã ghi ý kiến cho từng tờ trình
@@ -42,8 +43,8 @@ page('totrinh', {
     $('ttBody').innerHTML = `<div class="banner info">File này chưa có sheet ghi nhận biểu quyết tờ trình.</div>
       <div class="small">Add-in sẽ thêm 2 sheet vào file (sau 09B_KP_BL_BKS):</div>
       <ul class="small"><li><b>15_TO_TRINH</b> – danh sách tờ trình (số, nội dung, tỷ lệ thông qua) và bảng kết quả tự tính.</li>
-      <li><b>16_KP_TO_TRINH</b> – mỗi tờ phiếu biểu quyết 1 dòng: 1 = Đồng ý, 2 = Không đồng ý, 3 = Không ý kiến, X = Không hợp lệ.</li></ul>
-      <div class="small muted">Tối đa ${TT_MAX} tờ trình, ${KBQ_LAST - KBQ_FIRST + 1} tờ phiếu. Các công thức nằm trong file nên vẫn tính khi không mở add-in.</div>
+      <li><b>16_KP_TO_TRINH</b> – mỗi tờ phiếu biểu quyết 1 dòng: 1 = Đồng ý, 2 = Không đồng ý, 3 = Không ý kiến, X = Không hợp lệ, - = Không tính (cổ đông có lợi ích liên quan).</li></ul>
+      <div class="small muted">Tối đa ${TT_MAX} tờ trình, ${R(SH.DK) - 5} tờ phiếu (bằng sức chứa 04_DANG_KY). Các công thức nằm trong file nên vẫn tính khi không mở add-in.</div>
       <button class="btn primary" id="ttInit" style="margin-top:8px">Tạo sheet tờ trình</button>`;
     $('ttInit').onclick = async () => {
       if (!requireUser() || !requireUnlocked()) return;
@@ -59,7 +60,7 @@ page('totrinh', {
   renderRes() {
     const L = this.list;
     $('ttRes').innerHTML = L.length ? L.map(x => {
-      const v = x.v, need = v[3] === '' ? '?' : `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`;
+      const v = x.v, lq = num(this.r.b11[0][0]) - num(v[5]) - num(v[6]), need = v[3] === '' ? '?' : `${v[4] === '≥' ? 'từ' : 'trên'} ${fmtP(v[3], 0)}`;
       return `<div class="item"><b>Tờ trình số ${x.n}</b> ${chip(v[17])}<br><small>${esc(v[1])}</small>
         <table class="t small" style="margin-top:4px">
           <tr><td>Đồng ý</td><td class="n">${fmtN(v[7], 0)}</td><td class="n"><b>${fmtP(v[8])}</b></td></tr>
@@ -68,7 +69,7 @@ page('totrinh', {
           <tr><td>Không hợp lệ</td><td class="n">${fmtN(v[13], 0)}</td><td class="n">${fmtP(v[14])}</td></tr>
           <tr><td>Không biểu quyết / chưa thu</td><td class="n">${fmtN(v[15], 0)}</td><td class="n">${fmtP(v[16])}</td></tr>
         </table>
-        <small class="muted">${esc(v[2])} · cần ${need} · mẫu số ${fmtN(v[6], 0)} CP${num(v[5]) ? ` (đã trừ ${fmtN(v[5], 0)} CP liên quan)` : ''}</small></div>`;
+        <small class="muted">${esc(v[2])} · cần ${need} · mẫu số ${fmtN(v[6], 0)} CP${lq > 0 ? ` · đã trừ ${fmtN(lq, 0)} CP phiếu "Không tính" (lợi ích liên quan)` : ''}${num(v[5]) ? ` · trừ thêm ${fmtN(v[5], 0)} CP nhập tay` : ''}</small></div>`;
     }).join('') : '<div class="small muted">Chưa có tờ trình.</div>';
   },
   renderList() {
@@ -92,7 +93,7 @@ page('totrinh', {
         <span class="hint">Thông thường: TRÊN 50% · Đặc biệt (Điều lệ Đ21.1 – sửa Điều lệ, cơ cấu tổ chức, bán tài sản ≥ 35%…): TỪ 65%</span></div>
       <div class="row"><div class="field" style="flex:1"><label>Tỷ lệ thông qua (%)</label><input id="ttD" type="number" min="0" max="100" step="0.01" value="${v[3] === '' ? '' : +(num(v[3]) * 100).toFixed(4)}"></div>
         <div class="field" style="flex:1"><label>So sánh</label><select id="ttE"><option value=">"${v[4] === '>' ? ' selected' : ''}>&gt; (trên)</option><option value="≥"${v[4] === '≥' ? ' selected' : ''}>≥ (từ … trở lên)</option></select></div></div>
-      <div class="field"><label>CP không được biểu quyết (cổ đông có lợi ích liên quan) – để trống nếu không có</label><input id="ttF" type="number" min="0" step="1" value="${esc(v[5])}"></div>
+      <div class="field"><label>CP không được biểu quyết nhập thêm – thường để trống</label><span class="hint">Cổ đông có lợi ích liên quan: tích "Không tính" ngay trên phiếu ở màn Kiểm phiếu biểu quyết – mẫu số tự trừ. Ô này chỉ dùng cho CP không có phiếu (nếu Ban kiểm phiếu yêu cầu).</span><input id="ttF" type="number" min="0" step="1" value="${esc(v[5])}"></div>
       <div class="row"><button class="btn primary" id="ttSave">Lưu tờ trình</button><button class="btn auto" id="ttCancel">Đóng</button>
         ${x && isLast ? '<button class="btn danger auto" id="ttDel">Xóa</button>' : ''}</div>
       ${x && !isLast ? '<div class="small muted">Chỉ xóa được tờ trình cuối cùng (để giữ nguyên số thứ tự và cột phiếu).</div>' : ''}`;

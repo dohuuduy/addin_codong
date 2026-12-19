@@ -40,6 +40,7 @@ page('home', {
     ];
     $('hSteps').innerHTML = steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
     $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
+    await capCheck();
     await this.load();
   },
   async load() {

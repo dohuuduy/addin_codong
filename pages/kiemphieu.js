@@ -55,8 +55,8 @@ page('kiemphieu', {
     const M = this.M();
     $('kpM').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.m === this.mode));
     const spec = {
-      a3: [M.sheet, 'A3'], head: [M.sheet, 'H3:AA5'], fl: [M.sheet, 'AD5:AG5'], rows: [M.sheet, 'A6:AM305'],
-      dk: [SH.DK, 'A6:O305'], tt: [SH.TT, 'B9:B56'], bl: [SH.BL, 'B5:D6'], bl2: [SH.BL, 'B27:D28'], st: M.status
+      a3: [M.sheet, 'A3'], head: [M.sheet, 'H3:AA5'], fl: [M.sheet, 'AD5:AG5'], rows: [M.sheet, `A6:AM${R(M.sheet)}`],
+      dk: [SH.DK, `A6:O${R(SH.DK)}`], tt: [SH.TT, 'B9:B56'], bl: [SH.BL, 'B5:D6'], bl2: [SH.BL, 'B27:D28'], st: M.status
     };
     if (M.count) spec.cnt = M.count;
     if (M.denom) spec.den = M.denom;
@@ -214,8 +214,8 @@ page('kiemphieu', {
     let row = cur.row; const isNew = !row;
     if (isNew) {
       const used = new Set(this.rows.map(x => x.row));
-      for (let r = 6; r <= 305; r++) if (!used.has(r)) { row = r; break; }
-      if (!row) return msg('Sheet đã đủ 300 phiếu.', 'err');
+      for (let r = 6; r <= R(M.sheet); r++) if (!used.has(r)) { row = r; break; }
+      if (!row) return msg(`Sheet đã đủ ${R(M.sheet) - 5} phiếu.`, 'err');
     }
     try {
       const list = [
