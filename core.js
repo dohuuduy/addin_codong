@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.13.0';
+const APP_VER = '1.14.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -429,3 +429,46 @@ Office.onReady(async () => {
   const p = new URLSearchParams(location.search).get('p');
   show(p || 'home');
 });
+
+// ===== Bảng danh sách sắp xếp được (v1.14) – dùng ở Check-in, Kiểm phiếu, Kiểm phiếu biểu quyết =====
+// o = { id, cols: [{k, label, n (số), html(row) }], rows, key: row => khóa, def: [k, 1|-1], onRow(row), check: Set | null, onCheck(), limit }
+const SORT_ST = {};
+// khóa sắp xếp theo TÊN kiểu Việt Nam: tên (chữ cuối) → họ đệm; tổ chức (Công ty, Quỹ, Ngân hàng…) xếp theo cả tên
+const tenKey = s => { const t = String(s || '').trim().replace(/\s+/g, ' '); if (!t || /^(công ty|cty|ctcp|tổng công ty|quỹ|ngân hàng|tập đoàn|hợp tác xã|doanh nghiệp|chi nhánh)/i.test(t)) return t; const p = t.split(' '); return p.length > 1 ? p[p.length - 1] + ' ' + p.slice(0, -1).join(' ') : t; };
+function sortState(id, def) {
+  if (!SORT_ST[id]) { try { SORT_ST[id] = JSON.parse(localStorage.getItem('dhd_sort_' + id)) || def; } catch (e) { SORT_ST[id] = def; } }
+  return SORT_ST[id];
+}
+function sortRows(rows, cols, st) {
+  const c = cols.find(x => x.k === st[0]) || cols[0], d = st[1] || 1;
+  const val = r => { const v = typeof c.sv === 'function' ? c.sv(r) : r[c.k]; return v == null ? '' : v; };
+  return rows.slice().sort((a, b) => {
+    const x = val(a), y = val(b);
+    if (x === '' && y !== '') return 1; if (y === '' && x !== '') return -1;   // ô trống luôn ở cuối
+    if (c.n || (typeof x === 'number' && typeof y === 'number')) return (num(x) - num(y)) * d;
+    return String(x).localeCompare(String(y), 'vi', { numeric: true, sensitivity: 'base' }) * d;
+  });
+}
+function sortTable(host, o) {
+  const st = sortState(o.id, o.def || [o.cols[0].k, 1]);
+  const all = sortRows(o.rows, o.cols, st), lim = o.shown || o.limit || 300, L = all.slice(0, lim);
+  const ck = o.check, allOn = ck && L.length && L.every(r => ck.has(o.key(r)));
+  host.innerHTML = `<div class="stwrap"><table class="t st"><thead><tr>${ck ? `<th class="ckc"><input type="checkbox" data-all ${allOn ? 'checked' : ''} title="Chọn tất cả dòng đang hiện"></th>` : ''}` +
+    o.cols.map(c => `<th data-k="${c.k}" class="${c.n ? 'n ' : ''}srt${st[0] === c.k ? ' on' : ''}" title="Bấm để sắp xếp">${esc(c.label)}${st[0] === c.k ? (st[1] > 0 ? ' ▲' : ' ▼') : ''}</th>`).join('') +
+    `</tr></thead><tbody>${L.map(r => { const k = o.key(r); return `<tr class="click${ck && ck.has(k) ? ' sel' : ''}${o.rowCls ? ' ' + o.rowCls(r) : ''}" data-key="${esc(k)}">${ck ? `<td class="ckc"><input type="checkbox" data-ck="${esc(k)}" ${ck.has(k) ? 'checked' : ''}></td>` : ''}` +
+      o.cols.map(c => `<td${c.n ? ' class="n"' : ''}>${c.html ? c.html(r) : esc(r[c.k] == null ? '' : r[c.k])}</td>`).join('') + '</tr>'; }).join('')}</tbody></table></div>` +
+    `<div class="small muted row" style="margin-top:2px"><span>${all.length > lim ? `Hiện ${lim} / ${all.length} dòng` : `${all.length} dòng`}${ck && ck.size ? ` · <b>đã chọn ${ck.size}</b>` : ''}</span>${all.length > lim ? '<button class="btn auto" data-more>Hiện thêm</button>' : ''}</div>`;
+  const map = new Map(all.map(r => [String(o.key(r)), r]));
+  host.querySelectorAll('th.srt').forEach(th => th.onclick = () => {
+    const k = th.dataset.k; SORT_ST[o.id] = st[0] === k ? [k, -st[1]] : [k, 1];
+    try { localStorage.setItem('dhd_sort_' + o.id, JSON.stringify(SORT_ST[o.id])); } catch (e) { }
+    sortTable(host, o);
+  });
+  host.querySelectorAll('tbody tr').forEach(tr => tr.onclick = e => { if (e.target.closest('.ckc')) return; const r = map.get(tr.dataset.key); if (r && o.onRow) o.onRow(r); });
+  if (ck) {
+    const done = () => { sortTable(host, o); if (o.onCheck) o.onCheck(); };
+    host.querySelectorAll('input[data-ck]').forEach(c => c.onchange = () => { const r = map.get(c.dataset.ck), k = o.key(r); if (c.checked) ck.add(k); else ck.delete(k); done(); });
+    const a = host.querySelector('input[data-all]'); if (a) a.onchange = () => { L.forEach(r => a.checked ? ck.add(o.key(r)) : ck.delete(o.key(r))); done(); };
+  }
+  const m = host.querySelector('[data-more]'); if (m) m.onclick = () => { o.shown = lim + 300; sortTable(host, o); };
+}

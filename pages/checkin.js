@@ -6,7 +6,6 @@ page('checkin', {
     el.innerHTML = `
       <div id="ciSum" class="card info">Đang tải…</div>
       <input id="ciQ" class="search" placeholder="Tìm cổ đông: tên (không dấu được) / mã / số ĐKSH / SĐT / STT…" autocomplete="off">
-      <div id="ciList"></div>
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
         <div class="seg" id="ciT"><button data-t="1">1 · Trực tiếp</button><button data-t="2">2 · UQ cho CĐ</button><button data-t="3">3 · UQ người ngoài</button></div>
@@ -19,16 +18,22 @@ page('checkin', {
         <div id="ciSel" class="pad gray" style="margin:6px 0"></div>
         <label id="ciGqL" hidden><input type="checkbox" id="ciGq" checked> Đã nhận giấy ủy quyền</label>
         <div class="field" id="ciCpF" hidden><label>CP ủy quyền (chỉ nhập nếu ủy quyền một phần)</label><input id="ciCp" type="number" min="1" step="1"></div>
-        <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button></div>
-      </div>`;
+        <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button><button id="ciClose" class="btn auto">Đóng</button></div>
+      </div>
+      <div class="seg" id="ciF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa check-in</button><button data-f="da">Đã check-in</button><button data-f="err">Lỗi / cảnh báo</button></div>
+      <div id="ciList"></div>`;
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();
+    this.f = 'all';
+    $('ciF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('ciF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.renderList(); });
+    $('ciQ').onkeydown = e => { if (e.key === 'Enter') { const L = this.filtered(); if (L.length === 1) this.pick(L[0].row); } };
     $('ciRq2').oninput = () => this.renderCD();
     $('ciRq3').oninput = () => this.renderNg();
     $('ciNm').oninput = $('ciId').oninput = () => this.showSel();
     $('ciT').querySelectorAll('button').forEach(b => b.onclick = () => this.setType(b.dataset.t));
     $('ciSave').onclick = () => this.save();
     $('ciUndo').onclick = () => this.undo();
+    $('ciClose').onclick = () => this.resetForm();
     await capCheck();
     await this.load();
     setTimeout(() => $('ciQ').focus(), 0);
@@ -62,13 +67,31 @@ page('checkin', {
     if (/^\d{5,}$/.test(dq)) return this.data.filter(x => x.dg.includes(dq) && x.row !== excludeRow).slice(0, 8);
     return this.data.filter(x => x.row !== excludeRow && x.key.includes(n)).slice(0, 8);
   },
+  // danh sách theo bộ lọc + ô tìm (không giới hạn 8 dòng như findCD)
+  filtered() {
+    let L = this.data || [];
+    if (this.f === 'chua') L = L.filter(x => !(num(x.cpTD) > 0));
+    if (this.f === 'da') L = L.filter(x => num(x.cpTD) > 0);
+    if (this.f === 'err') L = L.filter(x => /^(LỖI|CẢNH)/.test(String(x.kt)));
+    const n = norm($('ciQ').value);
+    if (!n) return L;
+    if (/^\d{1,4}$/.test(n)) return L.filter(x => String(x.stt).startsWith(n));
+    const dq = n.replace(/[\s.\-]/g, '');
+    if (/^\d{5,}$/.test(dq)) return L.filter(x => x.dg.includes(dq));
+    return L.filter(x => x.key.includes(n));
+  },
   renderList() {
-    const q = $('ciQ').value;
-    if (!q.trim()) { $('ciList').innerHTML = ''; return; }
-    $('ciList').innerHTML = this.findCD(q).map(x => `<div class="item ${num(x.cpTD) > 0 ? 'done' : ''}" data-row="${x.row}">
-      ${esc(x.stt)}. ${esc(x.ten)} ${lkIcon(x.lk)}<small>ĐKSH ${x.dk ? esc(x.dk) : '—'} · <span class="cpn">${fmtN(x.cp, 0)}</span> CP ${num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) : ''} ${String(x.kt).startsWith('LỖI') ? chip(x.kt) : ''}</small></div>`).join('')
-      || '<i class="muted">Không tìm thấy</i>';
-    $('ciList').querySelectorAll('.item').forEach(el => el.onclick = () => this.pick(+el.dataset.row));
+    sortTable($('ciList'), {
+      id: 'checkin', rows: this.filtered(), key: x => x.row, def: ['stt', 1], rowCls: x => num(x.cpTD) > 0 ? 'ok' : '',
+      onRow: x => { this.pick(x.row); $('ciCard').scrollIntoView({ block: 'start' }); },
+      cols: [
+        { k: 'stt', label: 'STT', n: true },
+        { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) + ' ' + lkIcon(x.lk) },
+        { k: 'dk', label: 'ĐKSH', html: x => `<small>${esc(x.dk)}</small>` },
+        { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
+        { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) + (x.ht !== HT1 && x.nhan ? ' → ' + esc(x.nhan) : '') : '<span class="muted small">chưa</span>') + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
+      ]
+    });
   },
   pick(row, keep) {
     const cur = this.cur = this.data.find(x => x.row === row); if (!cur) return;
@@ -77,7 +100,6 @@ page('checkin', {
       Trạng thái: ${esc(cur.ht || 'chưa check-in')} ${cur.nhan ? '→ ' + esc(cur.nhan) : ''}<br>${cur.kt ? chip(cur.kt) : ''}`;
     $('ciDet').onclick = () => showCD(cur.row - 1);          // 02B dòng r ↔ 02_CO_DONG dòng r-1
     if (keep) return;
-    $('ciList').innerHTML = '';
     this.rcd = null; $('ciNm').value = ''; $('ciId').value = ''; $('ciCp').value = cur.g === '' ? '' : cur.g;
     if (cur.ht === HT2) {
       const t = this.data.find(x => x.ma === cur.rc || String(x.stt) === cur.rc);
@@ -184,7 +206,8 @@ page('checkin', {
   resetForm() {
     this.cur = null; this.type = null; this.rcd = null;
     ['ciQ', 'ciRq2', 'ciRq3', 'ciNm', 'ciId', 'ciCp'].forEach(id => $(id).value = '');
-    ['ciList', 'ciRl2', 'ciRl3', 'ciSel'].forEach(id => $(id).innerHTML = '');
+    ['ciRl2', 'ciRl3', 'ciSel'].forEach(id => $(id).innerHTML = '');
+    if (this.data) this.renderList();
     $('ciGq').checked = true;
     $('ciT').querySelectorAll('button').forEach(b => b.classList.remove('on'));
     $('ciF2').hidden = $('ciF3').hidden = $('ciGqL').hidden = $('ciCpF').hidden = true; $('ciCard').hidden = true;

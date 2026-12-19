@@ -20,7 +20,7 @@ page('kiemphieu', {
       <div class="seg" id="kpM">${ok.map(k => `<button data-m="${k}">${KP_MODES[k].label}</button>`).join('')}</div>
       <div id="kpTop" class="small"></div>
       <div class="card" id="kpForm">
-        <div class="row"><input id="kpNo" class="big" inputmode="numeric" placeholder="Số phiếu → Enter" autocomplete="off"><button class="btn auto" id="kpFind">Tìm</button></div>
+        <div class="row"><input id="kpNo" class="big" placeholder="Số phiếu → Enter (gõ tên để lọc danh sách)" autocomplete="off"><button class="btn auto" id="kpFind">Tìm</button></div>
         <div id="kpInfo" class="small muted" style="margin:4px 0">Gõ số phiếu (ví dụ 12 = ${'HĐ-0012'}) rồi Enter.</div>
         <div id="kpBody" hidden>
           <div class="seg" id="kpWay"><button data-w="num">Ghi số phiếu bầu</button><button data-w="x">Chỉ đánh dấu (x)</button></div>
@@ -32,14 +32,15 @@ page('kiemphieu', {
         </div>
       </div>
       <div id="kpRes"></div>
-      <h3>Phiếu đã nhập</h3>
-      <div class="seg" id="kpLF"><button data-f="all" class="on">Tất cả</button><button data-f="pb">Lỗi / chờ BKP</button><button data-f="khl">Không hợp lệ</button></div>
+      <h3>Danh sách phiếu bầu</h3>
+      <div class="seg" id="kpLF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa nhập</button><button data-f="da">Đã nhập</button><button data-f="pb">Lỗi / chờ BKP</button><button data-f="khl">Không hợp lệ</button></div>
       <div id="kpList"></div>
       <h3>Kết thúc nhập phiếu</h3>
       <div class="card" id="kpEnd"></div>`;
     $('kpM').querySelectorAll('button').forEach(b => b.onclick = () => { this.mode = b.dataset.m; this.resetForm(); this.load(); syncSheet(); });
     $('kpNo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); this.lookup(); } };
     $('kpFind').onclick = () => this.lookup();
+    $('kpNo').oninput = () => this.renderList();
     $('kpWay').querySelectorAll('button').forEach(b => b.onclick = () => this.setWay(b.dataset.w));
     $('kpSave').onclick = () => this.save();
     $('kpDel').onclick = () => this.del();
@@ -81,14 +82,28 @@ page('kiemphieu', {
     if (this.cur) this.renderSum();
   },
   renderList() {
-    let L = this.rows;
-    if (this.lf === 'pb') L = L.filter(x => /^(LỖI|CHỜ)/.test(x.v[33]));
-    if (this.lf === 'khl') L = L.filter(x => x.v[33] === 'KHÔNG HỢP LỆ');
-    const M = this.M();
-    $('kpList').innerHTML = `<div class="small muted">${L.length} / ${this.rows.length} phiếu</div>` + L.slice().reverse().map(x =>
-      `<div class="item" data-n="${x.n}"><b>${esc(M.pre + pad4(x.n))}</b> · ${esc(x.v[3])} ${chip(x.v[33])}
-        <small>${esc(x.v[34])}${x.v[38] ? ' · ' + esc(x.v[38]) : ''} · ${esc(x.v[36])} ${esc(fmtDT(x.v[37]))}</small></div>`).join('');
-    $('kpList').querySelectorAll('.item').forEach(d => d.onclick = () => { $('kpNo').value = d.dataset.n; this.lookup(); window.scrollTo(0, 0); });
+    const M = this.M(), re = new RegExp('^' + M.pre + '(\\d+)$'), byN = new Map(this.rows.map(x => [x.n, x])), all = [];
+    // danh sách = mọi phiếu phát ra (mã ở 04_DANG_KY) + phiếu đã nhập không khớp 04
+    this.r.dk.forEach(d => { const m = re.exec(String(d[M.dkCode])); if (m) { const n = +m[1], ex = byN.get(n); all.push({ n, ten: d[2], cp: num(d[4]), ex, st: ex ? ex.v[33] : '', nhap: ex ? ex.v[36] : '', luc: ex ? ex.v[37] : '' }); byN.delete(n); } });
+    byN.forEach(ex => all.push({ n: ex.n, ten: ex.v[3], cp: '', ex, st: ex.v[33], nhap: ex.v[36], luc: ex.v[37] }));
+    let L = all;
+    if (this.lf === 'chua') L = L.filter(x => !x.ex);
+    if (this.lf === 'da') L = L.filter(x => x.ex);
+    if (this.lf === 'pb') L = L.filter(x => /^(LỖI|CHỜ)/.test(x.st));
+    if (this.lf === 'khl') L = L.filter(x => x.st === 'KHÔNG HỢP LỆ');
+    const q = norm($('kpNo').value);
+    if (q) L = /^\d+$/.test(q) ? L.filter(x => String(x.n).startsWith(String(+q))) : L.filter(x => norm(x.ten).includes(q));
+    sortTable($('kpList'), {
+      id: 'kiemphieu', rows: L, key: x => x.n, def: ['n', 1],
+      onRow: x => { $('kpNo').value = x.n; this.lookup(); window.scrollTo(0, 0); },
+      cols: [
+        { k: 'n', label: 'Số phiếu', n: true, html: x => `<b>${esc(M.pre + pad4(x.n))}</b>` },
+        { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) + (x.ex && x.ex.v[38] ? `<br><small class="muted">${esc(x.ex.v[38])}</small>` : '') },
+        { k: 'cp', label: 'CP', n: true, html: x => fmtN(x.cp, 0) },
+        { k: 'st', label: 'Kết luận', sv: x => x.ex ? x.st : '~', html: x => x.ex ? chip(x.st) : '<span class="muted small">chưa nhập</span>' },
+        { k: 'luc', label: 'Nhập lúc', n: true, html: x => x.ex ? `<small>${esc(x.nhap)} ${esc(fmtDT(x.luc))}</small>` : '' }
+      ]
+    });
   },
   renderEnd() {
     const M = this.M(), r = this.r;
@@ -255,6 +270,7 @@ page('kiemphieu', {
     if ($('kpNo')) {
       $('kpNo').value = ''; $('kpBody').hidden = true; $('kpInfo').innerHTML = 'Gõ số phiếu rồi Enter.';
       if (!keepRes) $('kpRes').innerHTML = '';
+      if (this.r) this.renderList();
       setTimeout(() => $('kpNo').focus(), 0);
     }
   }

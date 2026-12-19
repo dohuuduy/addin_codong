@@ -372,3 +372,17 @@ body.win .sticky-actions { background: rgba(244,247,251,.92); }
 body.win .btn { border-radius: 8px; }
 /* phần tử đang ẩn (hidden) không bị quy tắc xếp cột ở cửa sổ lớn làm hiện lại */
 body.win #view [hidden] { display: none !important; }
+
+/* v1.14 – bảng danh sách sắp xếp được */
+.stwrap { max-height: 420px; overflow: auto; border-radius: var(--r-sm); }
+body.win .stwrap { max-height: 60vh; }
+table.st { margin: 0; }
+table.st thead th { position: sticky; top: 0; z-index: 1; }
+table.st th.srt { cursor: pointer; user-select: none; white-space: nowrap; }
+table.st th.srt:hover { color: var(--blue); }
+table.st th.srt.on { color: var(--blue); }
+table.st .ckc { width: 22px; text-align: center; }
+table.st .ckc input { width: 16px; height: 16px; margin: 0; }
+table.st tr.sel td { background: #FFF7D6; }
+table.st tr.ok td:nth-last-child(1) { color: var(--okfg); }
+.bulkbar { position: sticky; bottom: 0; background: #FFF7D6; border: 1px solid #F5D06B; border-radius: var(--r-sm); padding: 6px 8px; margin: 6px 0; z-index: 2; }
