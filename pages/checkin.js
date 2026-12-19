@@ -5,7 +5,8 @@ page('checkin', {
   async mount(el) {
     el.innerHTML = `
       <div id="ciSum" class="card info">Đang tải…</div>
-      <input id="ciQ" class="search" placeholder="Tìm cổ đông: tên (không dấu được) / mã / số ĐKSH / SĐT / STT…" autocomplete="off">
+      <input id="ciQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
+      <div class="small muted" style="margin:2px 0 4px">↑↓ chọn dòng · <b>Enter</b> mở · <b>Ctrl+Enter</b> check-in trực tiếp ngay · trong phiếu: <b>1/2/3</b> hình thức, <b>Enter</b> lưu, <b>Esc</b> đóng</div>
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
         <div class="seg" id="ciT"><button data-t="1">1 · Trực tiếp</button><button data-t="2">2 · UQ cho CĐ</button><button data-t="3">3 · UQ người ngoài</button></div>
@@ -26,8 +27,18 @@ page('checkin', {
     $('ciQ').oninput = () => this.renderList();
     this.f = 'all';
     $('ciF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('ciF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.renderList(); });
-    $('ciQ').onkeydown = e => { if (e.key === 'Enter') { const L = this.filtered(); if (L.length === 1) this.pick(L[0].row); } };
+    $('ciQ').onkeydown = e => this.qKey(e);
+    $('ciList').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); if (requireUser() && requireUnlocked()) this.quick(+b.dataset.act); } });
+    // phím tắt trong phiếu check-in: 1/2/3 chọn hình thức, Enter lưu, Esc đóng
+    $('ciCard').addEventListener('keydown', e => {
+      const t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox';
+      if (e.key === 'Escape') { e.preventDefault(); this.resetForm(); return; }
+      if (!typing && /^[123]$/.test(e.key)) { e.preventDefault(); this.setType(e.key); if (e.key === '1') $('ciSave').focus(); return; }
+      if (e.key === 'Enter' && t.tagName === 'BUTTON' && t.id !== 'ciSave' && !e.ctrlKey) return;   // Enter trên nút khác: bấm nút đó
+      if (e.key === 'Enter' && (!typing || e.ctrlKey || t.id === 'ciNm' || t.id === 'ciId' || t.id === 'ciCp')) { e.preventDefault(); this.save(); }
+    });
     $('ciRq2').oninput = () => this.renderCD();
+    $('ciRq2').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const f = $('ciRl2').querySelector('.item'); if (f) { f.click(); $('ciSave').focus(); } } };
     $('ciRq3').oninput = () => this.renderNg();
     $('ciNm').oninput = $('ciId').oninput = () => this.showSel();
     $('ciT').querySelectorAll('button').forEach(b => b.onclick = () => this.setType(b.dataset.t));
@@ -45,7 +56,13 @@ page('checkin', {
       rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], gq: v[12], t: v[13], kt: v[15],
       dk: String(r.x[i] ? r.x[i][0] : ''), sdt: String(r.x[i] ? r.x[i][1] : ''), dc: r.x[i] ? r.x[i][2] : '', lk: r.x[i] && String(r.x[i][3]).trim() ? 'x' : ''
     })).filter(x => x.ma);
-    this.data.forEach(x => { x.key = norm(x.ten + ' ' + x.ma + ' ' + x.dk + ' ' + x.sdt); x.dg = [x.ma, x.dk, x.sdt].map(s => s.replace(/\D/g, '')).join(' '); });
+    // khóa tìm: tên (không dấu), mã CĐ, ĐKSH/CCCD, SĐT, người nhận UQ (tên + CCCD người ngoài)
+    this.data.forEach(x => {
+      x.key = norm([x.ten, x.ma, x.dk, x.sdt, x.nmN, x.idN, x.nhan].join(' '));
+      const ds = [x.ma, x.dk, x.sdt, x.idN].map(s => String(s || '').replace(/\D/g, ''));
+      const ph = ds[2]; if (/^84\d{9}$/.test(ph)) ds.push('0' + ph.slice(2)); else if (/^\d{9}$/.test(ph)) ds.push('0' + ph);   // SĐT mất số 0 đầu / dạng 84…
+      x.dg = ds.join(' ');
+    });
     const m = {};
     this.data.filter(x => x.ht === HT3 && x.nmN).forEach(x => {
       const key = norm(x.idN || x.nmN);
@@ -60,12 +77,18 @@ page('checkin', {
     this.renderList();
     if (this.cur) this.pick(this.cur.row, true);
   },
+  // điều kiện tìm: 1–4 chữ số = STT; ≥5 chữ số = mã CĐ / ĐKSH (CCCD) / SĐT / CCCD người nhận UQ; chữ = tên không dấu (các từ theo thứ tự bất kỳ)
+  matcher(q, sttPrefix) {
+    const n = norm(q); if (!n) return null;
+    if (/^\d{1,4}$/.test(n)) return sttPrefix ? x => String(x.stt).startsWith(n) : x => String(x.stt) === n;
+    let dq = n.replace(/[\s.\-+()]/g, '');
+    if (/^\d{5,}$/.test(dq)) { if (/^84\d{9}$/.test(dq)) dq = '0' + dq.slice(2); return x => x.dg.includes(dq); }
+    const w = n.split(/\s+/).filter(Boolean);
+    return x => w.every(t => x.key.includes(t));
+  },
   findCD(q, excludeRow) {
-    const n = norm(q); if (!n) return [];
-    if (/^\d{1,4}$/.test(n)) return this.data.filter(x => String(x.stt) === n && x.row !== excludeRow);
-    const dq = n.replace(/[\s.\-]/g, '');
-    if (/^\d{5,}$/.test(dq)) return this.data.filter(x => x.dg.includes(dq) && x.row !== excludeRow).slice(0, 8);
-    return this.data.filter(x => x.row !== excludeRow && x.key.includes(n)).slice(0, 8);
+    const f = this.matcher(q); if (!f) return [];
+    return this.data.filter(x => x.row !== excludeRow && f(x)).slice(0, 8);
   },
   // danh sách theo bộ lọc + ô tìm (không giới hạn 8 dòng như findCD)
   filtered() {
@@ -73,14 +96,35 @@ page('checkin', {
     if (this.f === 'chua') L = L.filter(x => !(num(x.cpTD) > 0));
     if (this.f === 'da') L = L.filter(x => num(x.cpTD) > 0);
     if (this.f === 'err') L = L.filter(x => /^(LỖI|CẢNH)/.test(String(x.kt)));
-    const n = norm($('ciQ').value);
-    if (!n) return L;
-    if (/^\d{1,4}$/.test(n)) return L.filter(x => String(x.stt).startsWith(n));
-    const dq = n.replace(/[\s.\-]/g, '');
-    if (/^\d{5,}$/.test(dq)) return L.filter(x => x.dg.includes(dq));
-    return L.filter(x => x.key.includes(n));
+    const q = norm($('ciQ').value);
+    if (/^\d{1,4}$/.test(q)) { const ex = L.filter(x => String(x.stt) === q); if (ex.length) return ex; }   // gõ đúng STT → chỉ hiện cổ đông đó
+    const f = this.matcher(q, true);
+    return f ? L.filter(f) : L;
+  },
+  // phím trong ô tìm: ↑↓ chọn dòng, Enter mở, Ctrl+Enter check-in trực tiếp ngay
+  qKey(e) {
+    const trs = [...document.querySelectorAll('#ciList tbody tr')];
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); if (!trs.length) return;
+      this.hi = Math.max(0, Math.min(trs.length - 1, (this.hi == null ? -1 : this.hi) + (e.key === 'ArrowDown' ? 1 : -1)));
+      trs.forEach((tr, i) => tr.classList.toggle('hi', i === this.hi)); trs[this.hi].scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const q = norm($('ciQ').value), exact = /^\d{1,4}$/.test(q) ? this.data.find(x => String(x.stt) === q) : null;
+    const row = exact ? exact.row : (this.hi != null && trs[this.hi]) ? +trs[this.hi].dataset.key : trs.length === 1 ? +trs[0].dataset.key : null;
+    if (!row) return msg(trs.length ? 'Có nhiều kết quả – dùng ↑↓ để chọn dòng, hoặc gõ thêm.' : 'Không tìm thấy cổ đông.', 'info');
+    if (e.ctrlKey) this.quick(row); else this.pick(row);
+  },
+  // check-in trực tiếp (hình thức 1) chỉ bằng 1 thao tác
+  async quick(row) {
+    const x = this.data.find(d => d.row === row); if (!x) return;
+    if (num(x.cpTD) > 0) { this.pick(row); return msg(`${x.stt}. ${x.ten} đã check-in (${x.ht}) – mở phiếu để sửa.`, 'warn'); }
+    this.pick(row); this.setType(1); await this.save();
   },
   renderList() {
+    this.hi = $('ciQ').value.trim() ? 0 : null;   // đang tìm: tô sẵn dòng đầu để Enter mở ngay
     sortTable($('ciList'), {
       id: 'checkin', rows: this.filtered(), key: x => x.row, def: ['stt', 1], rowCls: x => num(x.cpTD) > 0 ? 'ok' : '',
       onRow: x => { this.pick(x.row); $('ciCard').scrollIntoView({ block: 'start' }); },
@@ -89,9 +133,10 @@ page('checkin', {
         { k: 'ten', label: 'Tên cổ đông', sv: x => tenKey(x.ten), html: x => esc(x.ten) + ' ' + lkIcon(x.lk) },
         { k: 'dk', label: 'ĐKSH', html: x => `<small>${esc(x.dk)}</small>` },
         { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
-        { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) + (x.ht !== HT1 && x.nhan ? ' → ' + esc(x.nhan) : '') : '<span class="muted small">chưa</span>') + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
+        { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0 ? '✔ ' + esc(x.ht) + (x.ht !== HT1 && x.nhan ? ' → ' + esc(x.nhan) : '') : `<button class="btn mini" data-act="${x.row}" title="Check-in trực tiếp ngay (1 bấm)">✔ Trực tiếp</button>`) + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
       ]
     });
+    if (this.hi != null) { const tr = document.querySelector('#ciList tbody tr'); if (tr) tr.classList.add('hi'); }
   },
   pick(row, keep) {
     const cur = this.cur = this.data.find(x => x.row === row); if (!cur) return;
@@ -106,7 +151,8 @@ page('checkin', {
       if (t) this.rcd = { ma: t.ma, label: `${t.stt}. ${t.ten}` };
       this.setType(2);
     } else if (cur.ht === HT3) { $('ciNm').value = cur.nmN; $('ciId').value = cur.idN; this.setType(3); }
-    else this.setType(cur.ht === HT1 ? 1 : null);
+    else this.setType(1);   // chưa check-in → mặc định Trực tiếp (trường hợp phổ biến nhất)
+    if (this.type === 1) setTimeout(() => $('ciSave').focus(), 0);   // Enter = lưu ngay
     msg('');
   },
   setType(t) {
@@ -145,7 +191,11 @@ page('checkin', {
       : t === 3 ? ($('ciNm').value ? `Người nhận: <b>${esc($('ciNm').value)}</b> ${$('ciId').value ? '– ' + esc($('ciId').value) : ''} <span class="tag ng">Ngoài DS</span>` : '<i>Nhập họ tên + CCCD người nhận</i>')
       : t === 1 ? 'Cổ đông tự dự họp' : '<i>Chọn hình thức 1 / 2 / 3</i>';
   },
-  async save() {
+  async save() {   // chặn bấm/Enter 2 lần liên tiếp
+    if (this.saving) return; this.saving = true;
+    try { await this._save(); } finally { this.saving = false; }
+  },
+  async _save() {
     const cur = this.cur, type = this.type;
     if (!cur || !type) return msg('Chọn hình thức 1 / 2 / 3', 'err');
     if (!requireUser() || !requireUnlocked()) return;

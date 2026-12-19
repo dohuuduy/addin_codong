@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.14.0';
+const APP_VER = '1.15.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -427,8 +427,26 @@ Office.onReady(async () => {
   } catch (e) { console.warn('Không gắn được sự kiện thay đổi sheet', e); }
   S.ready = true;
   const p = new URLSearchParams(location.search).get('p');
-  show(p || 'home');
+  show(S.goPage ? S.goPage[0] : (p || 'home'), S.goPage ? S.goPage[1] : undefined);
 });
+
+// ---------- Nút trên ribbon (v1.15): manifest dùng "shared runtime" – nút gọi hàm trong chính khung này ----------
+// go_<tên> → mở khung (nếu đang ẩn) rồi chuyển tới màn tương ứng. Manifest cũ (không shared runtime) thì đoạn này không chạy.
+const RIBBON_GO = {
+  go_home: ['home'], go_setup: ['setup'], go_codong: ['codong'], go_checkin: ['checkin'], go_thamdu: ['thamdu'],
+  go_kph: ['kiemphieu', 'hdqt'], go_kpb: ['kiemphieu', 'bks'], go_ketqua: ['ketqua'],
+  go_totrinh: ['totrinh'], go_kpbq: ['kpbq'], go_kiemsoat: ['kiemsoat'], go_word: ['word'], go_chot: ['chot']
+};
+if (!WIN) try {
+  if (typeof Office !== 'undefined' && Office.actions && Office.actions.associate) {
+    Object.keys(RIBBON_GO).forEach(fn => Office.actions.associate(fn, async ev => {
+      try { if (Office.addin && Office.addin.showAsTaskpane) await Office.addin.showAsTaskpane(); } catch (e) { console.warn('showAsTaskpane', e); }
+      const [pg, arg] = RIBBON_GO[fn];
+      try { if (S.ready) await show(pg, arg); else S.goPage = [pg, arg]; } catch (e) { console.warn('ribbon', e); }
+      if (ev && ev.completed) ev.completed();
+    }));
+  }
+} catch (e) { console.warn('Office.actions', e); }
 
 // ===== Bảng danh sách sắp xếp được (v1.14) – dùng ở Check-in, Kiểm phiếu, Kiểm phiếu biểu quyết =====
 // o = { id, cols: [{k, label, n (số), html(row) }], rows, key: row => khóa, def: [k, 1|-1], onRow(row), check: Set | null, onCheck(), limit }
@@ -464,7 +482,7 @@ function sortTable(host, o) {
     try { localStorage.setItem('dhd_sort_' + o.id, JSON.stringify(SORT_ST[o.id])); } catch (e) { }
     sortTable(host, o);
   });
-  host.querySelectorAll('tbody tr').forEach(tr => tr.onclick = e => { if (e.target.closest('.ckc')) return; const r = map.get(tr.dataset.key); if (r && o.onRow) o.onRow(r); });
+  host.querySelectorAll('tbody tr').forEach(tr => tr.onclick = e => { if (e.target.closest('.ckc,[data-act]')) return; const r = map.get(tr.dataset.key); if (r && o.onRow) o.onRow(r); });
   if (ck) {
     const done = () => { sortTable(host, o); if (o.onCheck) o.onCheck(); };
     host.querySelectorAll('input[data-ck]').forEach(c => c.onchange = () => { const r = map.get(c.dataset.ck), k = o.key(r); if (c.checked) ck.add(k); else ck.delete(k); done(); });
