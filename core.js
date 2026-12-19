@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.17.0';
+const APP_VER = '1.18.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -338,12 +338,14 @@ function buildNav() {
   const step = `${groupOf(S.page)} · Bước ${i + 1}/${o.length}`;
   $('crumb').innerHTML = '';
   $('ttl').title = `${PAGES[S.page].title} – ${step}`;
+  // v1.18: thanh bước cố định ở chân trang – luôn hiện, gọn 1 dòng; thanh mảnh phía trên cho biết tiến độ quy trình
   $('pager').innerHTML =
-    (prev ? `<button class="btn" data-go="${prev}">‹ ${lbl(prev)}</button>` : '<span></span>') +
-    `<button class="btn stp" data-top="1" title="${esc(step)} – bấm để lên đầu trang">↑ ${i + 1}/${o.length}</button>` +
-    (next ? `<button class="btn blue" data-go="${next}">${lbl(next)} ›</button>` : '<span></span>');
-  document.querySelectorAll('#crumb [data-go], #pager [data-go]').forEach(b => b.onclick = () => b.dataset.go && show(b.dataset.go));
-  $('pager').querySelector('[data-top]').onclick = () => window.scrollTo(0, 0);
+    `<i class="pgbar" style="width:${o.length ? ((i + 1) / o.length * 100).toFixed(1) : 0}%"></i>` +
+    (prev ? `<button class="pgb" data-go="${prev}" title="Bước trước: ${lbl(prev)} (Alt+PageUp)">‹ <span>${lbl(prev)}</span></button>` : '<span></span>') +
+    `<button class="pgc" data-menu="1" title="${esc(step)} – bấm để mở danh sách chức năng"><span class="g">${esc(groupOf(S.page))}</span><b>${i + 1}/${o.length}</b></button>` +
+    (next ? `<button class="pgb nx" data-go="${next}" title="Bước sau: ${lbl(next)} (Alt+PageDown)"><span>${lbl(next)}</span> ›</button>` : '<span></span>');
+  document.querySelectorAll('#pager [data-go]').forEach(b => b.onclick = () => b.dataset.go && show(b.dataset.go));
+  $('pager').querySelector('[data-menu]').onclick = e => { e.stopPropagation(); $('menu').hidden = false; window.scrollTo(0, 0); };
 }
 async function show(id, arg, isBack) {
   if (!PAGES[id]) id = 'home';

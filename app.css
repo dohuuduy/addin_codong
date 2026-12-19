@@ -446,3 +446,61 @@ body.win #userBar { position: static; box-shadow: none; }
 input[readonly], input.auto-calc, select:disabled, textarea[readonly] { background: #F1F5F9 !important; color: #475569; border-style: dashed !important; cursor: not-allowed; }
 .tag-auto { display: inline-block; font-size: 10px; font-weight: 600; color: #64748B; background: #E2E8F0; border-radius: 8px; padding: 0 6px; margin-left: 4px; text-transform: none; letter-spacing: 0; }
 .cilg .kbh { margin-left: auto; color: var(--blue); cursor: help; border-bottom: 1px dashed currentColor; }
+
+/* v1.18: thanh bước cố định ở chân trang */
+:root { --pgh: 40px; }
+body { padding-bottom: calc(var(--pgh) + 4px); }
+#pager { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; margin: 0; padding: 4px 6px; height: var(--pgh); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 6px;
+  background: rgba(255,255,255,.96); backdrop-filter: blur(8px); border-top: 1px solid var(--line); box-shadow: 0 -2px 10px rgba(15,23,42,.08); }
+#pager .pgbar { position: absolute; left: 0; top: -1px; height: 3px; background: linear-gradient(90deg, #2A6FC9, #22B455); border-radius: 0 3px 3px 0; transition: width .3s; }
+#pager .pgb { min-width: 0; height: 30px; border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 8px; padding: 0 8px; font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; white-space: nowrap; overflow: hidden; }
+#pager .pgb span { overflow: hidden; text-overflow: ellipsis; }
+#pager .pgb:hover { border-color: var(--blue); color: var(--blue); }
+#pager .pgb.nx { justify-content: flex-end; background: linear-gradient(180deg, #2A6FC9, #1D5FB4); border-color: #1A55A1; color: #fff; }
+#pager .pgb.nx:hover { background: #1A55A1; color: #fff; }
+#pager .pgc { height: 30px; border: 0; background: var(--light); color: var(--blue); border-radius: 15px; padding: 0 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05; }
+#pager .pgc .g { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: var(--mute); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pager .pgc b { font-size: 12px; }
+#pager .pgc:hover { background: #D6E6FB; }
+#ftr { padding-bottom: 4px; }
+.sticky-actions { bottom: calc(var(--pgh) + 2px) !important; }
+.bulkbar { bottom: calc(var(--pgh) + 2px); }
+body.win #pager { left: 250px; max-width: none; padding: 4px 16px; }
+body.win #pager .pgb { font-size: 13px; }
+
+/* v1.18: thẻ tổng màn Check-in – 3 thẻ nhỏ + thanh tỷ lệ có vạch ngưỡng */
+.cisum { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px 6px; margin-bottom: 6px; box-shadow: var(--sh); }
+.cik { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; }
+.ck { display: flex; flex-direction: column; padding: 2px 8px; border-left: 3px solid #93C5FD; min-width: 0; }
+.ck b { font-size: 16px; line-height: 1.15; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ck span { font-size: 10.5px; color: var(--mute); white-space: nowrap; }
+.ck.ok { border-left-color: #16A34A; } .ck.ok b { color: #15803D; }
+.ck.warn { border-left-color: #F59E0B; } .ck.warn b { color: #B45309; }
+.cibar { position: relative; height: 6px; background: #E2E8F0; border-radius: 3px; margin: 5px 2px 4px; overflow: visible; }
+.cibar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: #F59E0B; transition: width .4s; }
+.cibar i.ok { background: linear-gradient(90deg, #4ADE80, #16A34A); }
+.cibar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #334155; border-radius: 1px; }
+.cicond { font-size: 11.5px; font-weight: 600; }
+.cicond.ok { color: #15803D; } .cicond.warn { color: #B45309; }
+.cirep { font-size: 10.5px; color: var(--mute); margin-top: 2px; }
+/* v1.18: form ngay hàng thẳng lối – mọi ô cùng chiều cao, cùng căn trái; khung rộng: nhãn 1 cột, ô nhập 1 cột */
+.field { margin: 0 0 10px; }
+.field > input:not([type=checkbox]):not([type=radio]):not([type=file]), .field > select, .field > textarea, .field .row > input, .field .row > select { width: 100%; min-height: 32px; text-align: left; }
+.field input[type=number] { text-align: left; }
+.field label { margin-bottom: 3px; }
+.field .hint { margin-top: 2px; line-height: 1.35; }
+@media (min-width: 560px) {
+  body:not(.win) .field { display: grid; grid-template-columns: minmax(170px, 34%) 1fr; column-gap: 12px; align-items: center; }
+  body:not(.win) .field > label:first-child { grid-column: 1; grid-row: 1 / span 4; align-self: start; padding-top: 8px; margin: 0; }
+  body:not(.win) .field > :not(label:first-child) { grid-column: 2; }
+  body:not(.win) .field > label.chk:first-child { grid-column: 1 / -1; grid-row: auto; padding-top: 0; }
+}
+/* hàng nút: nút chính bên trái, nút phụ gọn bên phải, cùng chiều cao */
+.row > .btn, .sticky-actions > .btn { min-height: 34px; }
+.sticky-actions { display: flex; gap: 8px; align-items: center; }
+.sticky-actions > .btn.primary, .sticky-actions > .btn.blue { flex: 1; }
+.sticky-actions > .btn.auto { flex: 0 0 auto; }
+/* v1.18: nhóm con thành phần ký */
+.stsub { border: 1px solid var(--line); border-radius: var(--r); padding: 6px 10px 2px; margin: 6px 0 10px; background: #FBFDFF; }
+.stsub h4 { margin: 2px 0 8px; font-size: 12px; color: var(--blue); text-transform: uppercase; letter-spacing: .4px; grid-column: 1 / -1; }
+#pager .pgb { max-width: 340px; width: 100%; } #pager .pgb.nx { justify-self: end; }

@@ -47,7 +47,7 @@ page('ky', {
           <div class="field"><label>Mật khẩu khóa của kỳ ${esc(k.ma)}</label><input id="kyPw" type="password" autocomplete="off"></div>
           <div class="small"><b>Giữ lại</b> (không xóa):</div>
           <label class="small"><input type="checkbox" id="kyKeepTT" checked disabled> Thông tin công ty & tham số bầu cử (01_THONG_TIN)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepBKP"> Chủ tọa, thư ký, Ban kiểm phiếu (01_THONG_TIN B36:B42)</label><br>
+          <label class="small"><input type="checkbox" id="kyKeepBKP"> Đoàn chủ tịch, Ban thư ký, Ban kiểm phiếu (01_THONG_TIN B36:B42, B59:B66)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepCD"> Danh sách cổ đông (02_CO_DONG)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepUV"> Danh sách ứng viên (03_UNG_VIEN)</label><br>
           <label class="small"><input type="checkbox" id="kyKeepTT2"> Danh sách tờ trình (15_TO_TRINH) – thường mỗi kỳ khác nhau</label>
@@ -115,7 +115,9 @@ page('ky', {
         const tt = wb.worksheets.getItem(SH.TT);
         tt.getRange('B31:B34').values = [['Đang kiểm phiếu'], ['Đang kiểm phiếu'], [''], ['']];
         tt.getRange('B44:B47').values = [['Chưa'], ['CHƯA CHỐT'], [''], ['']];
-        if (!keepBKP) tt.getRange('B36:B42').clear(Excel.ClearApplyTo.contents);
+        if (!keepBKP) { tt.getRange('B36:B42').clear(Excel.ClearApplyTo.contents);
+          const k58 = tt.getRange('A58'); k58.load('values'); await ctx.sync();
+          if (String(k58.values[0][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG')) tt.getRange('B59:B66').clear(Excel.ClearApplyTo.contents); }
         const bl = wb.worksheets.getItem(SH.BL);
         bl.getRange('B6').values = [['Chưa bầu lại']]; bl.getRange('D6').values = [['']];
         bl.getRange('B28').values = [['Chưa bầu lại']]; bl.getRange('D28').values = [['']];

@@ -4,7 +4,7 @@ page('checkin', {
   title: 'Check-in đại hội',
   async mount(el) {
     el.innerHTML = `
-      <div id="ciSum" class="card info">Đang tải…</div>
+      <div id="ciSum" class="cisum">Đang tải…</div>
       <input id="ciQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
@@ -50,7 +50,7 @@ page('checkin', {
     setTimeout(() => $('ciQ').focus(), 0);
   },
   async load() {
-    const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], x: [SH.CD, `J5:M${R(SH.CD)}`], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'], c: [SH.BC, 'C6:C12'] });
+    const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], x: [SH.CD, `J5:M${R(SH.CD)}`], b: [SH.BC, 'B20:D20'], k: [SH.BC, 'C30'], c: [SH.BC, 'C5:C12'] });
     this.data = r.d.map((v, i) => ({
       row: 6 + i, stt: v[0], ma: String(v[1]), ten: v[2], cp: v[3], e: v[4], ht: v[5], g: v[6], cpTD: v[7],
       rc: String(v[8]), nmN: v[9], idN: String(v[10]), nhan: v[11], gq: v[12], t: v[13], kt: v[15],
@@ -73,16 +73,22 @@ page('checkin', {
     const [n, cp, tl] = r.b[0];
     const nErr = this.data.filter(x => String(x.kt).startsWith('LỖI')).length, nW = this.data.filter(x => String(x.kt).startsWith('CẢNH')).length;
     // số thực tế (như dòng 3 của 02B: CP tham dự > 0) và số báo cáo 02C (chỉ tính CĐ check-in trước "Thời điểm chốt số liệu" C6)
-    const tong = num(r.c[6][0]), at = this.data.filter(x => num(x.cpTD) > 0);
-    const n2 = at.length, cp2 = at.reduce((s, x) => s + num(x.cpTD), 0);
-    const chot = r.c[0][0], chotTxt = isNum(chot) && chot > 0 ? (chot < 1 ? fmtDT(chot).slice(-5) : fmtDT(chot)) : (chot ? String(chot) : '');
+    const lan = num(r.c[0][0]) || 1, tong = num(r.c[7][0]), at = this.data.filter(x => num(x.cpTD) > 0);
+    const n2 = at.length, cp2 = at.reduce((s, x) => s + num(x.cpTD), 0), tl2 = tong ? cp2 / tong : 0;
+    const chot = r.c[1][0], chotTxt = isNum(chot) && chot > 0 ? (chot < 1 ? fmtDT(chot).slice(-5) : fmtDT(chot)) : (chot ? String(chot) : '');
     const lech = chotTxt && (n2 !== num(n) || Math.round(cp2) !== Math.round(num(cp)));
-    $('ciSum').innerHTML = (lech
-      ? `Thực tế: <b>${n2}</b> CĐ · <b>${fmtN(cp2, 0)}</b> CP · <b>${fmtP(tong ? cp2 / tong : 0)}</b>` +
-        `<br><span class="muted">Báo cáo 02C (chốt lúc ${esc(chotTxt)}): ${esc(n)} CĐ · ${fmtN(cp, 0)} CP · ${fmtP(tl)}</span>`
-      : `<b>${esc(n)}</b> CĐ · <b>${fmtN(cp, 0)}</b> CP · <b>${fmtP(tl)}</b>`) +
-      `<br>${esc(r.k[0][0])}` +
-      (nErr || nW ? `<br>${nErr ? `<span class="chip err">${nErr} lỗi</span> ` : ''}${nW ? `<span class="chip warn">${nW} cảnh báo</span>` : ''}` : '');
+    // v1.18: 3 thẻ nhỏ + thanh tỷ lệ có vạch ngưỡng (lần 1: > 50%, lần 2: ≥ 33%, lần 3: không phụ thuộc)
+    const ng = lan === 1 ? 0.5 : lan === 2 ? 0.33 : 0, k = String(r.k[0][0]), duBC = k.startsWith('ĐỦ');
+    const du = lan === 3 || (lan === 1 ? tl2 > 0.5 : tl2 >= 0.33);          // màu thẻ/thanh theo số thực tế
+    const pct = Math.min(100, tl2 * 100);
+    $('ciSum').innerHTML = `<div class="cik">
+        <div class="ck"><b>${n2}</b><span>CĐ dự họp</span></div>
+        <div class="ck"><b>${fmtN(cp2, 0)}</b><span>CP dự họp</span></div>
+        <div class="ck ${du ? 'ok' : 'warn'}"><b>${fmtP(tl2)}</b><span>tỷ lệ${ng ? (lan === 1 ? ' (cần > 50%)' : ' (cần ≥ 33%)') : ''}</span></div>
+      </div>
+      <div class="cibar" title="Tỷ lệ CP dự họp / tổng CP có quyền biểu quyết"><i class="${du ? 'ok' : 'warn'}" style="width:${pct.toFixed(1)}%"></i>${ng ? `<u style="left:${ng * 100}%" title="Ngưỡng ${lan === 1 ? '> 50%' : '≥ 33%'}"></u>` : ''}</div>
+      <div class="cicond ${duBC ? 'ok' : 'warn'}">${duBC ? '✔' : '⚠'} ${esc(k.replace(/ – tỷ lệ [\d,.]+%$/, ''))}${nErr ? ` <span class="chip err">${nErr} lỗi</span>` : ''}${nW ? ` <span class="chip warn">${nW} cảnh báo</span>` : ''}</div>` +
+      (lech ? `<div class="cirep" title="Báo cáo 02C chỉ tính CĐ check-in trước giờ chốt số liệu (02C!C6)">Báo cáo 02C chốt lúc ${esc(chotTxt)}: ${esc(n)} CĐ · ${fmtN(cp, 0)} CP · ${fmtP(tl)}</div>` : '');
     this.renderList();
     if (this.cur) this.pick(this.cur.row, true);
   },

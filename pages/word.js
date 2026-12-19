@@ -31,7 +31,7 @@ const safeName = t => norm(t).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 // ---------- dữ liệu truyền vào mẫu ----------
 async function wordData() {
   const r = await read({
-    tt: [SH.TT, 'A4:B56'], h: [SH.KQH, 'A6:K25'], hp: [SH.KQH, 'P6:Q42'], b: [SH.KQB, 'A6:K25'], bp: [SH.KQB, 'P6:Q42'],
+    tt: [SH.TT, 'A4:B66'], h: [SH.KQH, 'A6:K25'], hp: [SH.KQH, 'P6:Q42'], b: [SH.KQB, 'A6:K25'], bp: [SH.KQB, 'P6:Q42'],
     cb: [SH.CB, 'A4:A40'], hb: [SH.BBH, 'A8'], bb: [SH.BBB, 'A8']
   });
   const T = n => r.tt[n - 4][1];
@@ -50,6 +50,14 @@ async function wordData() {
   };
   D.ban_kiem_phieu = [[38, 'Trưởng ban'], [39, 'Thành viên'], [40, 'Thành viên'], [41, 'Thành viên'], [42, 'Thành viên']]
     .filter(x => T(x[0])).map((x, i) => ({ stt: i + 1, ho_ten: T(x[0]), chuc_vu: x[1] }));
+  // v1.18: Đoàn chủ tịch (B36 + B59:B64), Ban thư ký (B37 + B65:B66) – dùng {#doan_chu_tich}…{/doan_chu_tich}, {#ban_thu_ky}…{/ban_thu_ky}
+  const kyOk = String(r.tt[58 - 4][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG');
+  const ds = (first, rows, l1, l2) => [[first, l1], ...(kyOk ? rows.map(n => [n, l2]) : [])].filter(x => T(x[0]))
+    .map((x, i) => ({ stt: i + 1, ho_ten: T(x[0]), chuc_vu: x[1] }));
+  D.doan_chu_tich = ds(36, [59, 60, 61, 62, 63, 64], 'Chủ tịch đoàn – Chủ tọa', 'Thành viên');
+  D.ban_thu_ky = ds(37, [65, 66], 'Trưởng ban thư ký', 'Thành viên');
+  D.so_doan_chu_tich = D.doan_chu_tich.length; D.so_ban_thu_ky = D.ban_thu_ky.length;
+  D.ten_doan_chu_tich = D.doan_chu_tich.map(x => x.ho_ten).join(', '); D.ten_ban_thu_ky = D.ban_thu_ky.map(x => x.ho_ten).join(', ');
   const cpDH = num(T(11));
   const grp = (p, rows, par, draft) => {
     const Q = n => par[n - 6][1];

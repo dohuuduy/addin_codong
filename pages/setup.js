@@ -16,8 +16,38 @@ const SETUP_GROUPS = [
   ['Cấu hình bầu cử', [[17, 'text'], [18, 'text'], [19, 'sel', OPT.coKhong], [20, 'text']]],
   ['Tiêu chí phiếu bầu (theo Quy chế)', [[22, 'ro'], [23, 'sel', OPT.khlKad], [24, 'sel', OPT.khlHl], [25, 'sel', OPT.khlKad], [26, 'sel', OPT.khlKad], [27, 'sel', OPT.khlKad], [28, 'sel', OPT.khlKad], [29, 'sel', OPT.danhDau]]],
   ['Điều kiện trúng cử / chia đều', [[50, 'pct'], [51, 'sel', OPT.soSanh], [52, 'sel', OPT.mauSo], [53, 'sel', OPT.bauLai], [54, 'sel', OPT.soLe], [55, 'sel', OPT.soChia], [56, 'sel', OPT.nguongBKS]]],
-  ['Thành phần ký biên bản', [[36, 'text'], [37, 'text'], [38, 'text'], [39, 'text'], [40, 'text'], [41, 'text'], [42, 'text']]]
+  // v1.18: thành phần ký chia 3 nhóm; Đoàn chủ tịch và Ban thư ký bổ sung ở 01_THONG_TIN dòng 58–66 (ensureKyRows)
+  ['Thành phần ký biên bản', [], 'h'],
+  ['Đoàn chủ tịch (chủ tọa đại hội)', [[36, 'text', 'Chủ tọa – Chủ tịch đoàn'], [59, 'text'], [60, 'text'], [61, 'text'], [62, 'text'], [63, 'text'], [64, 'text']], 'sub'],
+  ['Ban thư ký đại hội', [[37, 'text', 'Thư ký – Trưởng ban thư ký'], [65, 'text'], [66, 'text']], 'sub'],
+  ['Ban kiểm phiếu', [[38, 'text'], [39, 'text'], [40, 'text'], [41, 'text'], [42, 'text']], 'sub']
 ];
+const KY_ROWS = [['THÀNH PHẦN KÝ BỔ SUNG – ĐOÀN CHỦ TỊCH, BAN THƯ KÝ', '', 'Chủ tọa (B36) là Chủ tịch đoàn; Thư ký (B37) là Trưởng ban thư ký'],
+  ...[1, 2, 3, 4, 5, 6].map(i => [`Thành viên Đoàn chủ tịch ${i}`, '', i === 1 ? 'Để trống nếu không có – biến Word {#doan_chu_tich}' : '']),
+  ...[1, 2].map(i => [`Thành viên Ban thư ký ${i}`, '', i === 1 ? 'Để trống nếu không có – biến Word {#ban_thu_ky}' : ''])];   // A58:C66
+
+// Thêm khối dòng 58–66 (Đoàn chủ tịch, Ban thư ký) vào 01_THONG_TIN nếu chưa có – chỉ khi các dòng đó đang trống
+async function ensureKyRows() {
+  if (ensureKyRows.done || S.locked || (KHOA() && KHOA().on)) return false;
+  return Excel.run(async ctx => {
+    const ws = ctx.workbook.worksheets.getItem(SH.TT), a = ws.getRange('A58:C66');
+    a.load('values,formulas'); ws.protection.load('protected,options'); await ctx.sync();
+    if (String(a.values[0][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG')) { ensureKyRows.done = true; return false; }
+    if (a.formulas.some(r => r.some(v => v !== ''))) throw new Error('Dòng 58–66 của 01_THONG_TIN đang có dữ liệu – không thêm được Đoàn chủ tịch / Ban thư ký.');
+    const prot = ws.protection.protected, opts = prot ? JSON.parse(JSON.stringify(ws.protection.options)) : null;
+    if (prot) { ws.protection.unprotect(''); await ctx.sync(); }
+    try {
+      a.values = KY_ROWS;
+      const h = ws.getRange('A58:C58'); h.format.font.bold = true; h.format.fill.color = '#1F4E78'; h.format.font.color = '#FFFFFF';
+      const b = ws.getRange('B59:B66'); b.format.protection.locked = false; b.format.fill.color = '#FFFDE7';
+      ws.getRange('C59:C66').format.font.color = '#7F7F7F'; ws.getRange('C59:C66').format.font.italic = true;
+      await ctx.sync();
+    } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
+    ensureKyRows.done = true;
+    await logNK('01_THONG_TIN!A58:C66', 'Thêm khối Đoàn chủ tịch (B59:B64) và Ban thư ký (B65:B66) để ghi thành phần ký biên bản', 'Cập nhật add-in v' + APP_VER);
+    return true;
+  });
+}
 
 // Thêm dòng 15 "Kỳ này có bầu cử?" vào 01_THONG_TIN nếu chưa có (dòng 15 đang trống)
 async function ensureBauRow() {
@@ -89,22 +119,27 @@ page('setup', {
     catch (e) { console.warn('ensureBauRow', e); msg(e.message, 'warn'); }
     try { const m = await ensureBauLink(); if (m) { msg(m + ' Nhớ Lưu (Ctrl+S).', 'ok'); await loadState(); buildMenu(); buildNav(); } }
     catch (e) { console.warn('ensureBauLink', e); msg('Chưa thống nhất được D9/D10 với B15: ' + e.message, 'warn'); }
+    try { if (await ensureKyRows()) msg('Đã thêm mục Đoàn chủ tịch và Ban thư ký vào 01_THONG_TIN (dòng 58–66). Nhớ Lưu file (Ctrl+S).', 'ok'); }
+    catch (e) { console.warn('ensureKyRows', e); msg(e.message, 'warn'); }
     el.innerHTML = `<div class="small muted">Ghi vào sheet 01_THONG_TIN. Ô viền cam = đã sửa, chưa lưu.</div>
       <div id="stForm"></div>
-      <div class="sticky-actions row"><button class="btn primary" id="stSave">LƯU THIẾT LẬP</button><button class="btn auto" id="stGo">Mở sheet</button></div>`;
+      <div class="sticky-actions"><button class="btn primary" id="stSave">LƯU THIẾT LẬP</button><button class="btn auto" id="stGo">Mở sheet</button></div>`;
     $('stSave').onclick = () => this.save();
     $('stGo').onclick = () => go(SH.TT, 'B4');
     await this.load();
   },
   async load(quiet) {
     if (quiet && this.dirty()) return; // đang sửa thì không ghi đè
-    const r = await read({ a: [SH.TT, 'A1:C56'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
+    const r = await read({ a: [SH.TT, 'A1:C66'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
     this.vals = {}; this.nPhieu = r.kp.filter(x => x[0] !== '').length + r.kb.filter(x => x[0] !== '').length;
     let html = this.nPhieu ? `<div class="banner warn">Đã nhập ${this.nPhieu} phiếu bầu. Đổi số thành viên cần bầu (B9/B10) hoặc tiêu chí phiếu sẽ làm thay đổi kết quả các phiếu đã nhập.</div>` : '';
-    for (const [g, fs] of SETUP_GROUPS) {
-      html += `<h3>${esc(g)}</h3>`;
+    const kyOk = String(r.a[57][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG');
+    for (const [g, fs, lv] of SETUP_GROUPS) {
+      if (lv === 'sub') html += `</div><div class="stsub"><h4>${esc(g)}</h4>`;
+      else html += `</div><h3>${esc(g)}</h3><div>`;
       for (const f of fs) {
-        const row = f[0], v = r.a[row - 1][1], lab = r.a[row - 1][0], hint = r.a[row - 1][2];
+        if (f[0] > 56 && !kyOk) continue;                                   // file chưa có khối dòng 58–66
+        const row = f[0], v = r.a[row - 1][1], lab = f[2] || r.a[row - 1][0], hint = r.a[row - 1][2];
         this.vals[row] = v;
         let inp;
         if (f[1] === 'sel') inp = `<select data-r="${row}">${selOpts(f[2], v)}</select>`;
@@ -117,7 +152,7 @@ page('setup', {
         html += `<div class="field" data-f="${row}"><label>${esc(lab)} <span class="muted small">(B${row})</span>${/^ro/.test(f[1]) ? ' <span class="tag-auto" title="Excel tự tính – không sửa ở đây">🔒 tự tính</span>' : ''}</label>${inp}${hint && f[1] !== 'ro' ? `<span class="hint">${esc(hint)}</span>` : ''}</div>`;
       }
     }
-    $('stForm').innerHTML = html;
+    $('stForm').innerHTML = '<div>' + html + '</div>';
     $('stForm').querySelectorAll('[data-r]').forEach(i => i.oninput = i.onchange = () => i.closest('.field').classList.toggle('changed', this.changedVal(i) !== undefined));
     this.types = {}; SETUP_GROUPS.forEach(g => g[1].forEach(f => this.types[f[0]] = f[1]));
   },
