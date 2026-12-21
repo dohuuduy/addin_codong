@@ -127,14 +127,14 @@ async function inExcel(sheetName, datas, raws) {
     const old = wb.worksheets.getItemOrNullObject(IN_SHEET); old.load('name');
     await ctx.sync();
     if (!old.isNullObject) { old.delete(); await ctx.sync(); }
-    const out = src.copy(Excel.WorksheetPositionType.end); out.name = IN_SHEET;
+    const out = src.copy('End'); out.name = IN_SHEET;
     out.protection.load('protected'); await ctx.sync();
     if (out.protection.protected) { out.protection.unprotect(''); await ctx.sync(); }
     try { out.horizontalPageBreaks.removePageBreaks(); } catch (e) { }
     const sBlk = src.getRange(a);
     for (let k = 1; k < N; k++) {
       const top = r0 + k * h;
-      out.getRangeByIndexes(top, c0, h, w).copyFrom(sBlk, Excel.RangeCopyType.all, false, false);
+      out.getRangeByIndexes(top, c0, h, w).copyFrom(sBlk, 'All', false, false);
       for (let i = 0; i < h; i++) out.getRangeByIndexes(top + i, 0, 1, 1).format.rowHeight = rh[i].rowHeight;
       out.horizontalPageBreaks.add(out.getRangeByIndexes(top, c0, 1, 1));
       if (k % 40 === 0) await ctx.sync();
@@ -267,7 +267,7 @@ page('inan', {
     $('inF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('inF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.renderList(); });
     try {
       const [d, sh] = await Promise.all([inData(L.id), Excel.run(async ctx => { const w = ctx.workbook.worksheets; w.load('items/name'); await ctx.sync(); return w.items.map(x => x.name); })]);
-      this.d = d; this.sheets = sh;
+      this.d = d; this.sheets = Array.isArray(sh) ? sh.map(String) : [];
     } catch (e) { this.d = { C: {}, lists: {}, recs: [] }; this.sheets = []; fail(e); }
     this.renderTpl(); this.renderList();
     if ($('inMgr').open) this.renderMgr();

@@ -164,7 +164,10 @@ function brSession(sid) {
         const data = {};
         for (const [id, pr] of loads) {
           const o = objs[id], d = data[id] = data[id] || {};
-          if (pr.length) pr.forEach(p => { try { d[p] = o[p]; } catch (e) { } });
+          // tập hợp (VD worksheets.load('items/name')) → trả mảng items với các thuộc tính đã nạp
+          const it = pr.filter(p => p === 'items' || p.startsWith('items/')).map(p => p.slice(6));
+          if (it.length) { try { d.items = o.items.map(x => { const y = {}; it.forEach(p => { try { if (p) y[p] = x[p]; else Object.assign(y, x.toJSON()); } catch (e) { } }); return y; }); } catch (e) { } }
+          if (pr.length) pr.filter(p => !p.startsWith('items')).forEach(p => { try { d[p] = o[p]; } catch (e) { } });
           else { try { Object.assign(d, o.toJSON()); } catch (e) { } }
           try { d.isNullObject = o.isNullObject; } catch (e) { }
         }
