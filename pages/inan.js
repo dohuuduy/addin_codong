@@ -17,11 +17,11 @@ const inLS = (k, v) => { try { if (v === undefined) return localStorage.getItem(
 
 // ---------- dữ liệu ----------
 async function inData(loai) {
-  const ex = await sheetsExist([SH.TTR]);
   const q = { tt: [SH.TT, 'A4:B18'], uv: [SH.UV, 'A5:F44'] };
   if (loai === 'thumoi') q.cd = [SH.CD, `A5:M${R(SH.CD)}`]; else q.dk = [SH.DK, `A6:O${R(SH.DK)}`];
-  if (loai === 'bq' && ex[SH.TTR]) q.ttr = [SH.TTR, 'A6:B35'];
   const r = await read(q);
+  let hasTTR = null;                    // null = không cần; true/false = có/không đọc được 15_TO_TRINH
+  if (loai === 'bq') { try { r.ttr = (await read({ t: [SH.TTR, 'A6:B35'] })).t; hasTTR = true; } catch (e) { r.ttr = []; hasTTR = false; } }
   const T = n => r.tt[n - 4][1];
   const d5 = T(5), dt = isNum(d5) && d5 ? serialToDate(d5) : null;
   const C = {
@@ -62,7 +62,7 @@ async function inData(loai) {
       };
     });
   }
-  return { C, lists, recs, hasTTR: !!ex[SH.TTR] };
+  return { C, lists, recs, hasTTR };
 }
 const inRecData = (d, x) => Object.assign({}, d.C, d.lists, x.V);
 
@@ -296,7 +296,8 @@ page('inan', {
     let h = t.kind === 'word'
       ? (m === 'files' ? 'Mỗi cổ đông thành một file .docx riêng, gói chung trong một file .zip (giải nén rồi in).' : 'Một file .docx, mỗi cổ đông một trang – mở bằng Word rồi in một lần.')
       : `Add-in dựng sheet <b>${IN_SHEET}</b> từ sheet mẫu <b>${esc(t.sheet)}</b>: mỗi cổ đông một khối = một trang in (có ngắt trang). Xong bấm <b>Ctrl+P</b>. Logo/ảnh nên đặt ở Header của trang (Page Layout → Header) để lặp trên mọi trang.`;
-    if (L.id === 'bq' && !this.d.hasTTR) h = '<span style="color:var(--errfg)">Chưa có sheet tờ trình – phiếu biểu quyết sẽ không có nội dung. Nhập ở "Tờ trình & kết quả" trước.</span><br>' + h;
+    if (L.id === 'bq' && this.d.hasTTR === false) h = `<span style="color:var(--errfg)">Không đọc được sheet ${SH.TTR} – phiếu biểu quyết sẽ không có nội dung. Tạo/nhập ở "Tờ trình & kết quả" trước.</span><br>` + h;
+    else if (L.id === 'bq' && this.d.hasTTR) h = (this.d.lists.so_to_trinh ? `Phiếu gồm <b>${this.d.lists.so_to_trinh} tờ trình</b> (lấy từ ${SH.TTR}).<br>` : `<span style="color:var(--errfg)">${SH.TTR} chưa có tờ trình nào (cột B trống) – nhập ở "Tờ trình & kết quả" trước.</span><br>`) + h;
     $('inHint').innerHTML = h;
   },
   shown() {
