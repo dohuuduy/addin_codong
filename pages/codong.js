@@ -21,11 +21,11 @@ async function cdEnsureCols() {
       h.format.wrapText = true; h.format.verticalAlignment = 'Center'; h.format.horizontalAlignment = 'Center';
       const L = R(SH.CD), d = ws.getRange(`J5:M${L}`);
       d.format.protection.locked = false;              // ô nhập – vẫn sửa được khi sheet bảo vệ
-      d.format.fill.color = '#FFFDE7';
+      d.format.fill.color = '#FFF2CC'; keLuoi(d);      // cùng màu ô nhập với cột B:D
       ws.getRange(`J5:K${L}`).numberFormat = Array.from({ length: L - 4 }, () => ['@', '@']);   // giữ số 0 đầu CCCD/SĐT
       ws.getRange(`M5:M${L}`).format.horizontalAlignment = 'Center';
       ws.getRange(`M5:M${L}`).dataValidation.rule = { list: { inCellDropDown: true, source: 'x' } };
-      [['J', 150], ['K', 95], ['L', 260], ['M', 60]].forEach(([c, w]) => { ws.getRange(c + ':' + c).format.columnWidth = w; });
+      [['J', 22], ['K', 15], ['L', 42], ['M', 10]].forEach(([c, w]) => { ws.getRange(c + ':' + c).format.columnWidth = colPt(w); });
       await ctx.sync();
     } finally {
       if (prot) { ws.protection.protect(opts); await ctx.sync(); }   // luôn bảo vệ lại, kể cả khi lỗi giữa chừng

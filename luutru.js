@@ -60,14 +60,15 @@ async function ltCreate(ctx) {
   if (!nk.isNullObject) ws.position = nk.position + 1;
   ws.tabColor = '#C00000';
   ws.getRange('A1').values = [['LƯU TRỮ KẾT QUẢ CÁC KỲ ĐẠI HỘI ĐỒNG CỔ ĐÔNG']];
-  ws.getRange('A1').format.font.bold = true; ws.getRange('A1').format.font.size = 14; ws.getRange('A1').format.font.color = '#C00000';
+  ws.getRange('A1').format.font.bold = true; ws.getRange('A1').format.font.size = 14; ws.getRange('A1').format.font.color = '#FFFFFF';
+  ws.getRange('A:R').format.font.name = 'Arial'; ws.getRange('A1:R1').format.fill.color = '#17365D'; ws.getRange('A1:R1').format.rowHeight = 28; ws.getRange('A1:R1').format.verticalAlignment = 'Center';
   ws.getRange('A2').values = [['Add-in tự ghi khi CHỐT mỗi kỳ và cộng dồn qua các kỳ. Sheet khóa bằng MẬT KHẨU LƯU TRỮ – muốn sửa: Review → Unprotect Sheet và nhập mật khẩu lưu trữ. Dùng nút lọc ở dòng 5 để xem từng kỳ / phần.']];
   ws.getRange('A3').values = [[LT_LEGEND]];
   ws.getRange('A2:A3').format.font.italic = true; ws.getRange('A2:A3').format.font.color = '#595959';
   const h = ws.getRange(`A5:${LT_LAST}5`);
-  h.values = [LT_HEAD]; h.format.font.bold = true; h.format.fill.color = '#F2DCDB'; h.format.wrapText = true; h.format.horizontalAlignment = 'Center';
-  const W = [8, 22, 11, 11, 7, 14, 40, 18, 13, 8, 13, 8, 13, 8, 13, 20, 15, 14];
-  W.forEach((w, i) => ws.getRange(`${colLetter(i)}:${colLetter(i)}`).format.columnWidth = w * 7);
+  h.values = [LT_HEAD]; h.format.font.bold = true; h.format.fill.color = '#1F4E78'; h.format.font.color = '#FFFFFF'; h.format.verticalAlignment = 'Center'; h.format.rowHeight = 32; h.format.wrapText = true; h.format.horizontalAlignment = 'Center';
+  const W = [10, 30, 14, 18, 8, 20, 54, 24, 17, 11, 17, 11, 17, 11, 17, 28, 18, 20];
+  W.forEach((w, i) => ws.getRange(`${colLetter(i)}:${colLetter(i)}`).format.columnWidth = colPt(w));
   ws.freezePanes.freezeRows(5);
   return ws;
 }

@@ -88,11 +88,12 @@ async function iaAdd(L, tplTen, recs, cp, cach, note) {
     let { ws, last, rows } = await iaRows(ctx); const M = iaCount(rows);
     if (!ws) {
       ws = ctx.workbook.worksheets.add(SH.IA); ws.tabColor = '#7F6000';
-      ws.getRange('A1').values = [['SỔ THEO DÕI IN THƯ MỜI VÀ PHIẾU']]; ws.getRange('A1').format.font.bold = true; ws.getRange('A1').format.font.size = 14;
+      ws.getRange('A1').values = [['SỔ THEO DÕI IN THƯ MỜI VÀ PHIẾU']]; ws.getRange('A1').format.font.bold = true; ws.getRange('A1').format.font.size = 14; ws.getRange('A1').format.font.color = '#FFFFFF';
+      ws.getRange('A:K').format.font.name = 'Arial'; ws.getRange('A1:K1').format.fill.color = '#17365D'; ws.getRange('A1:K1').format.rowHeight = 28; ws.getRange('A1:K1').format.verticalAlignment = 'Center';
       ws.getRange('A2').values = [['Add-in tự ghi mỗi lần in hoặc xuất phiếu. "Lần" từ 2 trở lên là IN LẠI. "In thẳng" = macro đã gửi ra máy in; "Sheet Excel" / "File Word" = đã tạo phiếu để người dùng tự in.']];
       ws.getRange('A2').format.font.italic = true;
-      const h = ws.getRange('A4:K4'); h.values = [IA_HEAD]; h.format.font.bold = true; h.format.fill.color = '#FFF2CC'; h.format.wrapText = true;
-      [110, 100, 105, 120, 120, 170, 50, 80, 170, 40, 200].forEach((w, i) => { ws.getRange(`${colLetter(i)}:${colLetter(i)}`).format.columnWidth = w; });
+      const h = ws.getRange('A4:K4'); h.values = [IA_HEAD]; h.format.font.bold = true; h.format.fill.color = '#1F4E78'; h.format.font.color = '#FFFFFF'; h.format.wrapText = true; h.format.horizontalAlignment = 'Center'; h.format.verticalAlignment = 'Center'; h.format.rowHeight = 32;
+      [18, 20, 20, 14, 20, 34, 9, 15, 46, 8, 36].forEach((w, i) => { ws.getRange(`${colLetter(i)}:${colLetter(i)}`).format.columnWidth = colPt(w); });
       ws.freezePanes.freezeRows(4);
     } else { ws.protection.load('protected'); await ctx.sync(); if (ws.protection.protected) ws.protection.unprotect(); }
     const now = nowSerial(), out = recs.map(x => { const n = ((M.get(iaKey(L.ten, x.ma)) || {}).n || 0) + 1; return [now, S.user || '', L.ten, x.ma, x.cd, x.ten, cp, cach, tplTen, n, [n > 1 ? 'IN LẠI' : '', note || ''].filter(Boolean).join(' – ')]; });

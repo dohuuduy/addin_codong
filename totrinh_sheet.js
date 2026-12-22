@@ -18,10 +18,12 @@ const TT_MARK = 'Chốt mẫu số lúc biểu quyết';                        
 function ttSpec() {
   const T = SH.TTR, K = SH.KBQ, ops = [], KBQ_LAST = kbqLast(), DL = R(SH.DK);
   const KQ = `'${K}'!`, TQ = `'${T}'!`, rows = (a, b, fn) => { const o = []; for (let r = a; r <= b; r++) o.push(fn(r)); return o; };
-  const NAVY = '#17365D', HEAD = '#DDEBF7', INP = '#FFF2CC';
+  const NAVY = '#17365D', HEAD = '#1F4E78', INP = '#FFF2CC';   // cùng kiểu với các sheet khác của file
 
   // ===== 15_TO_TRINH =====
-  ops.push({ s: T, a: 'A1', v: [['KIỂM PHIẾU BIỂU QUYẾT CÁC TỜ TRÌNH TẠI ĐẠI HỘI']], bold: true, size: 14, color: NAVY });
+  ops.push({ s: T, a: 'A1:U35', font: 'Arial', size: 10 });
+  ops.push({ s: T, a: 'A1:U1', fill: NAVY, h: 28 });
+  ops.push({ s: T, a: 'A1', v: [['KIỂM PHIẾU BIỂU QUYẾT CÁC TỜ TRÌNH TẠI ĐẠI HỘI']], bold: true, size: 14, color: '#FFFFFF' });
   ops.push({ s: T, a: 'A2', v: [['Nhập tờ trình ở cột B–F, S (ô vàng). Kết quả tự tính từ 16_KP_TO_TRINH. Mẫu số = CP dự họp (01_THONG_TIN!B11, hoặc số đã chốt ở cột T khi L3 = Có) trừ CP phiếu "-" (cổ đông có lợi ích liên quan) và CP nhập thêm ở cột F. Cột S: chỉ nhập phiếu thuộc các ý kiến ít – phần còn lại tự tính vào ý kiến đã chọn. Thông thường: TRÊN 50%; Đặc biệt: TỪ 65% (Điều lệ Đ21).']], italic: true, color: '#595959' });
   ops.push({ s: T, a: 'A3:B4', v: [['Trạng thái nhập phiếu', ''], ['Số phiếu thu về theo Ban kiểm phiếu (tờ)', '']], bold: true });
   ops.push({ s: T, a: 'C3:C4', v: [['Đang kiểm phiếu'], ['']], fill: INP, unlock: true, input: true });
@@ -33,17 +35,23 @@ function ttSpec() {
   ops.push({ s: T, a: 'H3:H4', v: [['Kết quả chính thức'], ['Kết luận']] });
   ops.push({ s: T, a: 'I3:I4', f: [['=AND(C3="Đã nhập xong",G3=0,OR(C4="",C4=E3))'], ['=IF(COUNTA(B6:B35)=0,"CHƯA CÓ TỜ TRÌNH",IF(I3,"ĐÃ CÓ KẾT QUẢ CHÍNH THỨC","TẠM TÍNH – chưa nhập xong / còn phiếu lỗi / số tờ chưa khớp"))']], bold: true });
   // tùy chọn B8 / B9
-  ops.push({ s: T, a: 'K3:K4', v: [[TT_MARK + ' (người đến sau không tính vào mẫu số)'], ['Phiếu để trống một tờ trình']], bold: true });
-  ops.push({ s: T, a: 'L3:L4', v: [[TT_CHOT[0]], [TT_TRONG[0]]], fill: INP, unlock: true, input: 'new' });
+  ops.push({ s: T, a: 'K3:K4', v: [[TT_MARK + ' (người đến sau không tính vào mẫu số)'], ['Phiếu để trống một tờ trình']], bold: true, align: 'Right' });
+  // nhãn đầy đủ quá dài so với cột: chỉ hiển thị rút gọn, giá trị ô giữ nguyên
+  ops.push({ s: T, a: 'K3', nf: ';;;"Chốt mẫu số"' });
+  ops.push({ s: T, a: 'K4', nf: ';;;"Phiếu để trống"' });
+  ops.push({ s: T, a: 'A4', h: 44 });
+  ops.push({ s: T, a: 'L3:L4', v: [[TT_CHOT[0]], [TT_TRONG[0]]], fill: INP, wrap: true, bold: true, unlock: true, input: 'new' });
   ops.push({ s: T, a: 'L3', dv: TT_CHOT.join(',') });
   ops.push({ s: T, a: 'L4', dv: TT_TRONG.join(',') });
   const H = ['STT', 'Nội dung tờ trình', 'Loại nghị quyết', 'Tỷ lệ thông qua', 'So sánh', 'CP không được BQ – nhập thêm (ngoài phiếu "-")', 'Mẫu số (CP)',
     'Đồng ý (CP)', '%', 'Không đồng ý (CP)', '%', 'Không ý kiến (CP)', '%', 'Không hợp lệ (CP)', '%', 'Không biểu quyết / chưa thu (CP)', '%', 'Kết quả',
     'Phần còn lại tính là (chỉ nhập ý kiến ít)', 'Mẫu số đã chốt (CP)', 'Thời điểm chốt mẫu số'];
-  ops.push({ s: T, a: 'A5:U5', v: [H], bold: true, fill: HEAD, wrap: true, align: 'Center' });
+  ops.push({ s: T, a: 'A5:U5', v: [H], bold: true, fill: HEAD, color: '#FFFFFF', wrap: true, align: 'Center', h: 54 });
   ops.push({ s: T, a: 'A6:A35', v: rows(6, 35, r => [r - 5]), align: 'Center' });
   ops.push({ s: T, a: 'B6:F35', fill: INP, unlock: true });
+  ops.push({ s: T, a: 'C6:F35', align: 'Center' });
   ops.push({ s: T, a: 'S6:U35', fill: INP, unlock: true });
+  ops.push({ s: T, a: 'R6:U35', align: 'Center' });
   ops.push({ s: T, a: 'B6:B35', wrap: true });
   ops.push({ s: T, a: 'C6:C35', dv: Object.keys(TT_LOAI).join(',') });
   ops.push({ s: T, a: 'E6:E35', dv: '>,≥' });
@@ -69,23 +77,25 @@ function ttSpec() {
   ['F', 'G', 'H', 'J', 'L', 'N', 'P', 'T'].forEach(c => ops.push({ s: T, a: `${c}6:${c}35`, nf: '#,##0' }));
   ['I', 'K', 'M', 'O', 'Q'].forEach(c => ops.push({ s: T, a: `${c}6:${c}35`, nf: '0.00%' }));
   ops.push({ s: T, a: 'R6:R35', bold: true });
-  ops.push({ s: T, w: { A: 5, B: 48, C: 13, D: 9, E: 7, F: 13, G: 13, H: 13, I: 8, J: 13, K: 8, L: 13, M: 8, N: 13, O: 8, P: 14, Q: 8, R: 22, S: 16, T: 14, U: 15 } });
+  ops.push({ s: T, w: { A: 6, B: 52, C: 16, D: 15, E: 11, F: 18, G: 14, H: 18, I: 16, J: 16, K: 16, L: 22, M: 10, N: 14, O: 10, P: 16, Q: 10, R: 25, S: 20, T: 15, U: 18 } });
 
   // ===== 16_KP_TO_TRINH =====
-  ops.push({ s: K, a: 'A1', v: [['NHẬP PHIẾU BIỂU QUYẾT TỜ TRÌNH']], bold: true, size: 14, color: NAVY });
+  ops.push({ s: K, a: `A1:AN${KBQ_LAST}`, font: 'Arial', size: 10 });
+  ops.push({ s: K, a: 'A1:AN1', fill: NAVY, h: 28 });
+  ops.push({ s: K, a: 'A1', v: [['NHẬP PHIẾU BIỂU QUYẾT TỜ TRÌNH']], bold: true, size: 14, color: '#FFFFFF' });
   ops.push({ s: K, a: 'A2', v: [['Mỗi tờ phiếu 1 dòng. Mã phiếu BQ-xxxx (xxxx = STT cổ đông, giống mã HĐ-xxxx ở 04_DANG_KY). Ký hiệu: 1 = Đồng ý, 2 = Không đồng ý, 3 = Không ý kiến, X = Không hợp lệ (đánh nhiều ô / tẩy xóa...), - = Không tính (cổ đông có lợi ích liên quan). Để trống: tính theo 15_TO_TRINH!L4, hoặc vào "phần còn lại" (cột S) nếu tờ trình đó có chọn.']], italic: true, color: '#595959' });
   const L3 = [], L4 = [], L5 = [];
   for (let n = 1; n <= TT_MAX; n++) {
     L3.push(`=IF(AND(${TQ}$L$4="${TT_TRONG[2]}",INDEX(${TQ}$S$6:$S$35,${n})=""),1,0)`);
     L4.push(`=IF(INDEX(${TQ}$B$6:$B$35,${n})<>"",1,0)`); L5.push('TT ' + n);
   }
-  ops.push({ s: K, a: 'E3', v: [['Bắt buộc ghi ý kiến →']], italic: true });
+  ops.push({ s: K, a: 'E3', v: [['Bắt buộc ghi ý kiến →']], italic: true, align: 'Right' });
   ops.push({ s: K, a: `F3:${TT_LAST_COL}3`, f: [L3], color: '#808080', align: 'Center' });
-  ops.push({ s: K, a: 'E4', v: [['Tờ trình có nội dung →']], italic: true });
+  ops.push({ s: K, a: 'E4', v: [['Tờ trình có nội dung →']], italic: true, align: 'Right' });
   ops.push({ s: K, a: `F4:${TT_LAST_COL}4`, f: [L4], color: '#808080', align: 'Center' });
-  ops.push({ s: K, a: `A5:E5`, v: [['STT', 'Mã phiếu', 'Mã cổ đông', 'Tên cổ đông / người đại diện', 'CP biểu quyết']], bold: true, fill: HEAD, wrap: true, align: 'Center' });
-  ops.push({ s: K, a: `F5:${TT_LAST_COL}5`, v: [L5], bold: true, fill: HEAD, align: 'Center' });
-  ops.push({ s: K, a: 'AJ5:AN5', v: [['Người nhập', 'Thời điểm', 'Ghi chú', 'Kiểm tra', 'Dòng 04']], bold: true, fill: HEAD, wrap: true, align: 'Center' });
+  ops.push({ s: K, a: `A5:E5`, v: [['STT', 'Mã phiếu', 'Mã cổ đông', 'Tên cổ đông / người đại diện', 'CP biểu quyết']], bold: true, fill: HEAD, color: '#FFFFFF', wrap: true, align: 'Center', h: 32 });
+  ops.push({ s: K, a: `F5:${TT_LAST_COL}5`, v: [L5], bold: true, fill: HEAD, color: '#FFFFFF', align: 'Center' });
+  ops.push({ s: K, a: 'AJ5:AN5', v: [['Người nhập', 'Thời điểm', 'Ghi chú', 'Kiểm tra', 'Dòng 04']], bold: true, fill: HEAD, color: '#FFFFFF', wrap: true, align: 'Center' });
   const R6 = KBQ_FIRST, RN = KBQ_LAST;
   ops.push({ s: K, a: `B${R6}:B${RN}`, fill: INP, unlock: true });
   ops.push({ s: K, a: `F${R6}:${TT_LAST_COL}${RN}`, fill: INP, unlock: true, align: 'Center', dv: '1,2,3,X,-' });
@@ -105,8 +115,11 @@ function ttSpec() {
       `=IF(B${r}="","",IF(AN${r}="","LỖI: MÃ PHIẾU KHÔNG CÓ TRONG 04_DANG_KY",IF(COUNTIF($AN$${R6}:$AN$${RN},AN${r})>1,"LỖI: TRÙNG PHIẾU",IF(SUMPRODUCT((${rg(r)}<>"")*ISNA(MATCH(UPPER(${rg(r)}&""),{"1","2","3","X","-"},0)))>0,"LỖI: KÝ HIỆU SAI (chỉ 1/2/3/X/-)",IF(SUMPRODUCT(($F$4:$${TT_LAST_COL}$4=1)*($F$3:$${TT_LAST_COL}$3=1)*(${rg(r)}=""))>0,"LỖI: THIẾU Ý KIẾN","HỢP LỆ")))))`,
       `=IF(B${r}="","",IFERROR(MATCH("HĐ-"&RIGHT("0000"&SUBSTITUTE(UPPER(TRIM(B${r})),"BQ-",""),4),'04_DANG_KY'!$F$6:$F$${DL},0),""))`])
   });
-  const wK = { A: 5, B: 10, C: 15, D: 26, E: 12, AJ: 12, AK: 15, AL: 18, AM: 30, AN: 7 };
-  for (let n = 1; n <= TT_MAX; n++) wK[TT_COL(n)] = 5;
+  ops.push({ s: K, a: `A${R6}:B${RN}`, align: 'Center' });
+  ops.push({ s: K, a: `AK${R6}:AK${RN}`, align: 'Center' });
+  ops.push({ s: K, a: `AN${R6}:AN${RN}`, align: 'Center', color: '#A6A6A6' });
+  const wK = { A: 6, B: 12, C: 20, D: 36, E: 16, AJ: 20, AK: 17, AL: 26, AM: 32, AN: 9 };
+  for (let n = 1; n <= TT_MAX; n++) wK[TT_COL(n)] = 6;
   ops.push({ s: K, w: wK });
   return ops;
 }
@@ -131,10 +144,12 @@ async function sheetsExist(names) {
 function ttApply(W, ops, upgrade) {
   for (const o of ops) {
     const ws = W[o.s];
-    if (o.w) { for (const c in o.w) ws.getRange(`${c}:${c}`).format.columnWidth = o.w[c] * 7; continue; }
+    if (o.w) { for (const c in o.w) ws.getRange(`${c}:${c}`).format.columnWidth = colPt(o.w[c]); continue; }
     const r = ws.getRange(o.a);
     if (o.v && !(upgrade && o.input === true)) r.values = o.v;
     if (o.f) r.formulas = o.f;
+    if (o.font) r.format.font.name = o.font;
+    if (o.h) r.format.rowHeight = o.h;
     if (o.nf) r.numberFormat = grid(o.a, o.nf);
     if (o.fill) r.format.fill.color = o.fill;
     if (o.bold) r.format.font.bold = true;
@@ -146,8 +161,38 @@ function ttApply(W, ops, upgrade) {
     if (o.unlock) r.format.protection.locked = false;
     if (o.dv) { if (upgrade) r.dataValidation.clear(); r.dataValidation.rule = { list: { inCellDropDown: true, source: o.dv } }; }
   }
-  W[SH.TTR].getRange('A5:U35').format.borders.getItem('InsideHorizontal').style = 'Continuous';
-  W[SH.TTR].getRange('A5:U35').format.verticalAlignment = 'Top';
+  const L = kbqLast();
+  for (const [n, a] of [[SH.TTR, 'A5:U35'], [SH.TTR, 'A3:L4'], [SH.KBQ, `A5:AN${L}`]]) keLuoi(W[n].getRange(a));
+  W[SH.TTR].getRange('A3:U35').format.verticalAlignment = 'Center';
+  W[SH.KBQ].getRange('A1:AN5').format.verticalAlignment = 'Center';
+  if (!upgrade) { const m = W[SH.TTR].getRange('I4:J4'); m.merge(); m.format.wrapText = true; m.format.horizontalAlignment = 'Left'; }
+}
+
+// độ rộng cột theo số ký tự như trong Excel → điểm (đơn vị của Office.js)
+function colPt(w) { return w * 5.25 + 3.75; }
+function keLuoi(r, motDong) {
+  for (const e of ['EdgeTop', 'EdgeBottom', 'EdgeLeft', 'EdgeRight', 'InsideVertical', ...(motDong ? [] : ['InsideHorizontal'])]) {
+    const b = r.format.borders.getItem(e); b.style = 'Continuous'; b.color = '#BFBFBF';
+  }
+}
+// tô màu theo kết quả – chỉ để dễ nhìn, lỗi thì bỏ qua (sheet vẫn dùng được)
+async function ttMau() {
+  const DO = ['#FFC7CE', '#9C0006'], XANH = ['#C6EFCE', '#006100'], VANG = ['#FFEB9C', '#9C6500'], XAM = ['#D9D9D9', '#404040'];
+  try {
+    await Excel.run(async ctx => {
+      const T = ctx.workbook.worksheets.getItem(SH.TTR), K = ctx.workbook.worksheets.getItem(SH.KBQ), L = kbqLast();
+      const chu = (r, t, m) => { const c = r.conditionalFormats.add('ContainsText'); c.textComparison.format.fill.color = m[0]; c.textComparison.format.font.color = m[1]; c.textComparison.rule = { operator: 'BeginsWith', text: t }; };
+      const kq = T.getRange('R6:R35'), kt = K.getRange(`AM${KBQ_FIRST}:AM${L}`), v = K.getRange(`F${KBQ_FIRST}:${TT_LAST_COL}${L}`);
+      chu(kq, 'KHÔNG', DO); chu(kq, 'THÔNG QUA', XANH); chu(kq, 'TẠM TÍNH', VANG); chu(kq, 'CHƯA', DO);
+      chu(kt, 'LỖI', DO); chu(kt, 'HỢP LỆ', XANH);
+      const x = v.conditionalFormats.add('Custom'); x.custom.rule.formula = '=F$4=0'; x.custom.format.fill.color = '#EDEDED';   // cột chưa có tờ trình
+      for (const [k, m] of [['=2', DO], ['=3', VANG], ['="X"', XAM], ['="-"', ['#DDEBF7', '#1F4F7F']]]) {
+        const c = v.conditionalFormats.add('CellValue'); c.cellValue.format.fill.color = m[0]; c.cellValue.format.font.color = m[1]; c.cellValue.rule = { formula1: k, operator: 'EqualTo' };
+      }
+      T.showGridlines = false; K.showGridlines = false;
+      await ctx.sync();
+    });
+  } catch (e) { console.warn('ttMau', e); }
 }
 
 // Tạo 2 sheet (nếu chưa có) và dựng công thức / định dạng / bảo vệ
@@ -166,7 +211,11 @@ async function createTTSheets() {
     ttApply(W, ops, false);
     W[SH.TTR].freezePanes.freezeRows(5);
     W[SH.KBQ].freezePanes.freezeAt(W[SH.KBQ].getRange('A1:E5'));
-    for (const n in W) W[n].protection.protect({ allowFormatColumns: true, allowFormatRows: true, allowAutoFilter: true });
+    await ctx.sync();
+  });
+  await ttMau();
+  await Excel.run(async ctx => {
+    for (const n of [SH.TTR, SH.KBQ]) ctx.workbook.worksheets.getItem(n).protection.protect({ allowFormatColumns: true, allowFormatRows: true, allowAutoFilter: true });
     await ctx.sync();
   });
   await loadCap(true);

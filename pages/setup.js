@@ -38,8 +38,9 @@ async function ensureKyRows() {
     if (prot) { ws.protection.unprotect(''); await ctx.sync(); }
     try {
       a.values = KY_ROWS;
-      const h = ws.getRange('A58:C58'); h.format.font.bold = true; h.format.fill.color = '#1F4E78'; h.format.font.color = '#FFFFFF';
-      const b = ws.getRange('B59:B66'); b.format.protection.locked = false; b.format.fill.color = '#FFFDE7';
+      const h = ws.getRange('A58:C58'); h.format.font.bold = true; h.format.fill.color = '#D9E1F2'; h.format.font.color = '#17365D';   // cùng kiểu dòng nhóm của sheet
+      keLuoi(ws.getRange('A59:C66'));
+      const b = ws.getRange('B59:B66'); b.format.protection.locked = false; b.format.fill.color = '#FFF2CC';
       ws.getRange('C59:C66').format.font.color = '#7F7F7F'; ws.getRange('C59:C66').format.font.italic = true;
       await ctx.sync();
     } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
@@ -62,7 +63,8 @@ async function ensureBauRow() {
     try {
       a.values = [['Kỳ này có bầu cử HĐQT / BKS?', BAU_OPTS[0], 'Chọn "Không bầu cử" nếu kỳ này chỉ biểu quyết tờ trình – add-in sẽ ẩn các màn hình bầu cử']];
       const b = ws.getRange('B15');
-      b.format.protection.locked = false; b.format.fill.color = '#FFFDE7';
+      b.format.protection.locked = false; b.format.fill.color = '#FFF2CC';
+      ws.getRange('A15:C15').format.wrapText = true; ws.getRange('A15:C15').format.verticalAlignment = 'Center'; keLuoi(ws.getRange('A15:C15'), true); ws.getRange('A15:C15').format.autofitRows();
       b.dataValidation.rule = { list: { inCellDropDown: true, source: BAU_OPTS.join(',') } };
       await ctx.sync();
     } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
