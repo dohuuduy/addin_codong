@@ -564,3 +564,7 @@ body.win #toast { left: calc(50% + 125px); }
 #inMgr .item.row > span { flex: 1; }
 table.invars code.cp { cursor: copy; background: #EEF2FF; padding: 1px 5px; border-radius: 4px; }
 table.invars code.cp:hover { background: #C7D2FE; }
+/* v1.22: in phiếu tại Check-in */
+.ciin { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin: 4px 0 6px; }
+.ciin label { white-space: nowrap; margin: 0 4px 0 0; }
+.ciin input { width: 15px; height: 15px; min-height: 0; padding: 0; margin: 0 2px 0 0; vertical-align: middle; }

@@ -5,7 +5,7 @@
 const WIN = new URLSearchParams(location.search).get('mode') === 'win';
 const BR = { dlg: null, seq: 0, wait: {}, chunks: {}, settings: {}, url: '', sess: {} };
 const BR_CHUNK = 30000;
-const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'Office.AutoShowTaskpaneWithDocument'];
+const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'dhd_ptpl', 'Office.AutoShowTaskpaneWithDocument'];
 
 // Kiểm tra bộ API (trong hộp thoại không có Office.context.requirements → coi như có, taskpane sẽ báo lỗi nếu thiếu)
 function apiOk(set, ver) { try { return Office.context.requirements.isSetSupported(set, ver); } catch (e) { return true; } }

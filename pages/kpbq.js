@@ -9,7 +9,7 @@ page('kpbq', {
   async mount(el) {
     el.innerHTML = `<div id="bqTop"></div>
       <div class="card">
-        <div class="row"><div class="field" style="flex:1;margin:0"><label>Số phiếu (BQ-…) hoặc tên cổ đông</label><input id="bqNo" autocomplete="off" placeholder="VD: 2 → BQ-0002 · hoặc gõ tên để lọc danh sách"></div>
+        <div class="row"><div class="field" style="flex:1;margin:0"><label>Số phiếu (BQ-…) hoặc tên cổ đông</label><input id="bqNo" autocomplete="off" placeholder="Quét mã phiếu, hoặc gõ số (2 → BQ-0002), hoặc gõ tên để lọc"></div>
           <button class="btn blue" id="bqFind" style="align-self:flex-end">Mở phiếu</button></div>
         <div id="bqCur"></div>
       </div>
@@ -65,8 +65,9 @@ page('kpbq', {
     if (this.f === 'chua') L = L.filter(x => !x.ex);
     if (this.f === 'da') L = L.filter(x => x.ex);
     if (this.f === 'err') L = L.filter(x => /^LỖI/.test(x.st));
-    const q = norm($('bqNo').value);
-    if (q) L = /^\d+$/.test(q) ? L.filter(x => String(x.n).startsWith(String(+q))) : L.filter(x => x.key.includes(q));
+    const q = norm($('bqNo').value), sc = mvScan(q);
+    if (sc) L = sc.loai === 'bq' ? L.filter(x => x.n === sc.n) : [];
+    else if (q) L = /^\d+$/.test(q) ? L.filter(x => String(x.n).startsWith(String(+q))) : L.filter(x => x.key.includes(q));
     sortTable($('bqList'), {
       id: 'kpbq', rows: L, key: x => x.n, def: ['n', 1], check: this.sel, onCheck: () => this.renderBulk(),
       onRow: x => { $('bqNo').value = x.n; this.lookup(x.n); window.scrollTo(0, 0); },
@@ -122,7 +123,9 @@ page('kpbq', {
   },
   lookup(nIn) {
     if (!this.ready) return;
-    const n = nIn || bqNo($('bqNo').value);
+    const sc = nIn ? null : mvScan($('bqNo').value); if (!nIn) msg('');
+    if (sc && sc.loai !== 'bq') { $('bqNo').select(); return msg(sc.loai === 'cd' ? 'Đây là mã trên THƯ MỜI, không phải phiếu biểu quyết.' : `Đây là PHIẾU BẦU ${sc.loai === 'bks' ? 'BKS' : 'HĐQT'} – nhập ở màn "Kiểm phiếu".`, 'err'); }
+    const n = nIn || (sc ? sc.n : bqNo($('bqNo').value));
     if (!(n > 0)) return msg('Nhập số phiếu hoặc bấm chọn trong danh sách.', 'err');
     const code = 'HĐ-' + pad4(n), d = this.dk.find(v => v[5] === code);
     const ex = this.rows.find(x => x.n === n);

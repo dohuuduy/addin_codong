@@ -20,7 +20,7 @@ page('kiemphieu', {
       <div class="seg" id="kpM">${ok.map(k => `<button data-m="${k}">${KP_MODES[k].label}</button>`).join('')}</div>
       <div id="kpTop" class="small"></div>
       <div class="card" id="kpForm">
-        <div class="row"><input id="kpNo" class="big" placeholder="Số phiếu → Enter (gõ tên để lọc danh sách)" autocomplete="off"><button class="btn auto" id="kpFind">Tìm</button></div>
+        <div class="row"><input id="kpNo" class="big" placeholder="Quét mã phiếu, hoặc gõ số phiếu → Enter (gõ tên để lọc)" autocomplete="off"><button class="btn auto" id="kpFind">Tìm</button></div>
         <div id="kpInfo" class="small muted" style="margin:4px 0">Gõ số phiếu (ví dụ 12 = ${'HĐ-0012'}) rồi Enter.</div>
         <div id="kpBody" hidden>
           <div class="seg" id="kpWay"><button data-w="num">Ghi số phiếu bầu</button><button data-w="x">Chỉ đánh dấu (x)</button></div>
@@ -91,8 +91,9 @@ page('kiemphieu', {
     if (this.lf === 'da') L = L.filter(x => x.ex);
     if (this.lf === 'pb') L = L.filter(x => /^(LỖI|CHỜ)/.test(x.st));
     if (this.lf === 'khl') L = L.filter(x => x.st === 'KHÔNG HỢP LỆ');
-    const q = norm($('kpNo').value);
-    if (q) L = /^\d+$/.test(q) ? L.filter(x => String(x.n).startsWith(String(+q))) : L.filter(x => norm(x.ten).includes(q));
+    const q = norm($('kpNo').value), sc = mvScan(q);
+    if (sc) L = sc.loai === (M.pre === 'HĐ-' ? 'hdqt' : 'bks') ? L.filter(x => x.n === sc.n) : [];
+    else if (q) L = /^\d+$/.test(q) ? L.filter(x => String(x.n).startsWith(String(+q))) : L.filter(x => norm(x.ten).includes(q));
     sortTable($('kpList'), {
       id: 'kiemphieu', rows: L, key: x => x.n, def: ['n', 1],
       onRow: x => { $('kpNo').value = x.n; this.lookup(); window.scrollTo(0, 0); },
@@ -135,8 +136,16 @@ page('kiemphieu', {
     } catch (e) { fail(e); }
   },
   // ---------- tìm phiếu ----------
-  lookup() {
-    const M = this.M(), n = parseBallotNo($('kpNo').value);
+  async lookup() {
+    const sc = mvScan($('kpNo').value); msg('');
+    if (sc && (sc.loai === 'cd' || sc.loai === 'bq')) { $('kpNo').select(); return msg(sc.loai === 'cd' ? 'Đây là mã trên THƯ MỜI, không phải mã phiếu bầu.' : 'Đây là PHIẾU BIỂU QUYẾT – nhập ở màn "Kiểm phiếu biểu quyết".', 'err'); }
+    if (sc && sc.loai !== (this.M().pre === 'HĐ-' ? 'hdqt' : 'bks')) {      // quét phiếu của cuộc bầu kia → chuyển đúng thẻ rồi mở
+      const m = { hdqt: 'bks', bks: 'hdqt', blh: 'blb', blb: 'blh' }[this.mode];
+      if (!bauHas(sc.loai)) return msg(`Kỳ này không bầu ${sc.loai === 'bks' ? 'BKS' : 'HĐQT'}.`, 'err');
+      const v = $('kpNo').value; this.resetForm(); this.mode = m; await this.load(); syncSheet(); $('kpNo').value = v;
+      msg(`Đã chuyển sang ${this.M().label} theo mã phiếu vừa quét.`, 'info');
+    }
+    const M = this.M(), n = sc ? sc.n : parseBallotNo($('kpNo').value);
     $('kpRes').innerHTML = '';
     if (!n) return msg('Nhập số phiếu.', 'err');
     const code = M.pre + pad4(n);

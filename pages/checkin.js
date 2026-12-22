@@ -5,7 +5,7 @@ page('checkin', {
   async mount(el) {
     el.innerHTML = `
       <div id="ciSum" class="cisum">Đang tải…</div>
-      <input id="ciQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
+      <input id="ciQ" class="search" placeholder="Quét mã thư mời, hoặc tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
         <div class="seg" id="ciT"><button data-t="1">1 · Trực tiếp</button><button data-t="2">2 · UQ cho CĐ</button><button data-t="3">3 · UQ người ngoài</button></div>
@@ -18,17 +18,18 @@ page('checkin', {
         <div id="ciSel" class="pad gray" style="margin:6px 0"></div>
         <label id="ciGqL" hidden><input type="checkbox" id="ciGq" checked> Đã nhận giấy ủy quyền</label>
         <div class="field" id="ciCpF" hidden><label>CP ủy quyền (chỉ nhập nếu ủy quyền một phần)</label><input id="ciCp" type="number" min="1" step="1"></div>
-        <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button><button id="ciClose" class="btn auto">Đóng</button></div>
+        <div class="row" style="margin-top:6px"><button id="ciSave" class="btn primary">LƯU CHECK-IN</button><button id="ciIn" class="btn auto" hidden>🖨 In phiếu</button><button id="ciUndo" class="btn danger auto">Hủy check-in</button><button id="ciClose" class="btn auto">Đóng</button></div>
       </div>
       <div class="seg" id="ciF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa check-in</button><button data-f="da">Đã check-in</button><button data-f="err">Lỗi / cảnh báo</button></div>
       <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span><span class="kbh" tabindex="0" title="Phím tắt&#10;Ô tìm: ↑↓ chọn dòng · Enter mở phiếu · Ctrl+Enter check-in trực tiếp ngay&#10;Trong phiếu: 1/2/3 chọn hình thức · Enter lưu · Esc đóng">⌨ Phím tắt</span></div>
+      <div class="ciin small"><b>🖨 Phiếu in:</b> <span id="ciInT"></span><label title="Lưu check-in xong là in ngay các phiếu đã tích (phiếu đã in rồi thì bỏ qua)"><input type="checkbox" id="ciInA"> Tự in khi check-in xong</label><span id="ciInS"></span></div>
       <div id="ciList"></div>`;
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();
     this.f = 'all';
     $('ciF').querySelectorAll('button').forEach(b => b.onclick = () => { this.f = b.dataset.f; $('ciF').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); this.renderList(); });
     $('ciQ').onkeydown = e => this.qKey(e);
-    $('ciList').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); if (requireUser() && requireUnlocked()) this.quick(+b.dataset.act); } });
+    $('ciList').addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) { e.stopPropagation(); if (b.dataset.act === 'p') return this.inPhieu(+b.dataset.r, b); if (requireUser() && requireUnlocked()) this.quick(+b.dataset.act); } });
     // phím tắt trong phiếu check-in: 1/2/3 chọn hình thức, Enter lưu, Esc đóng
     $('ciCard').addEventListener('keydown', e => {
       const t = e.target, typing = /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.type !== 'checkbox';
@@ -44,6 +45,13 @@ page('checkin', {
     $('ciT').querySelectorAll('button').forEach(b => b.onclick = () => this.setType(b.dataset.t));
     $('ciSave').onclick = () => this.save();
     $('ciUndo').onclick = () => this.undo();
+    $('ciIn').onclick = () => this.cur && this.inPhieu(this.cur.row, $('ciIn'));
+    // chọn loại phiếu in ở Check-in (nhớ trên máy này)
+    const T = inTypes().filter(x => x.id !== 'thumoi'), on = (inLS('ci_loai') || T.map(x => x.id).join()).split(',');
+    $('ciInT').innerHTML = T.map(x => `<label><input type="checkbox" data-l="${x.id}" ${on.includes(x.id) ? 'checked' : ''}> ${esc(x.ten.replace(/^Phiếu /, ''))}</label>`).join(' ');
+    $('ciInT').onchange = () => inLS('ci_loai', this.inLoai().join() || '-');
+    $('ciInA').checked = inLS('ci_tu') === '1'; $('ciInA').onchange = () => inLS('ci_tu', $('ciInA').checked ? '1' : '0');
+    this.inCho = this.inCho || 0; this.inTT();
     $('ciClose').onclick = () => this.resetForm();
     await capCheck();
     await this.load();
@@ -92,6 +100,28 @@ page('checkin', {
     this.renderList();
     if (this.cur) this.pick(this.cur.row, true);
   },
+  // ---------- in phiếu ngay tại Check-in ----------
+  inLoai() { return [...document.querySelectorAll('#ciInT input:checked')].map(x => x.dataset.l); },
+  inTT(t, c) { if (t !== undefined) this.inTxt = [t, c]; const e = $('ciInS'); if (!e) return; const [x, y] = this.inTxt || ['', '']; e.innerHTML = (this.inCho ? `<span class="chip warn">⏳ đang in, còn ${this.inCho} CĐ</span> ` : '') + (x ? `<span class="chip ${y}" style="white-space:normal">${esc(x)}</span>` : ''); },
+  async inPhieu(row, btn, tu) {
+    const x = this.data.find(d => d.row === row), L = this.inLoai(); if (!x) return;
+    if (!L.length) return tu ? null : msg('Chưa chọn loại phiếu – tích ở dòng "Phiếu in" phía trên danh sách.', 'err');
+    if (!tu && !requireUser()) return;
+    if (!tu) {
+      let da = 0; try { const m = await iaRead(), n = pad4(num(x.stt)); da = L.filter(l => m.has(iaKey(IN_LOAI.find(y => y.id === l).ten, { hdqt: 'HĐ-', bks: 'BK-', bq: 'BQ-' }[l] + n))).length; } catch (e) { return fail(e); }
+      if (da && !confirm2(btn, `Đã in ${da} phiếu – bấm lại: IN LẠI`)) return;
+    }
+    this.inCho++; this.inTT();
+    // chạy nền theo hàng đợi: người check-in làm tiếp cổ đông khác được ngay
+    return inXep(() => inNhanh(x.ma, L, tu)).then(r => {
+      this.inCho--;
+      const t = [r.xong.length && `đã in ${r.xong.join(', ')}`, r.bo.length && `bỏ qua ${r.bo.join(', ')} (đã in trước đó)`, ...r.loi].filter(Boolean).join(' · ');
+      this.inTT(`${x.stt}. ${x.ten}: ${t}`, r.loi.length ? 'err' : 'ok');
+      if (r.loi.length) msg(`In phiếu ${x.stt}. ${x.ten}: ${t}`, 'err');
+    }, e => { this.inCho--; this.inTT(`${x.stt}. ${x.ten}: ${e.message}`, 'err'); fail(e); });
+  },
+  // cổ đông theo mã quét: thư mời CD-<mã CĐ>, hoặc phiếu HD-/BK-/BQ-<STT>
+  quet(q) { const c = mvScan(q); return c ? (this.data || []).find(x => c.loai === 'cd' ? norm(x.ma) === c.ma : num(x.stt) === c.n) || null : undefined; },
   // điều kiện tìm: 1–4 chữ số = STT; ≥5 chữ số = mã CĐ / ĐKSH (CCCD) / SĐT / CCCD người nhận UQ; chữ = tên không dấu (các từ theo thứ tự bất kỳ)
   matcher(q, sttPrefix) {
     const n = norm(q); if (!n) return null;
@@ -111,7 +141,8 @@ page('checkin', {
     if (this.f === 'chua') L = L.filter(x => !(num(x.cpTD) > 0));
     if (this.f === 'da') L = L.filter(x => num(x.cpTD) > 0);
     if (this.f === 'err') L = L.filter(x => /^(LỖI|CẢNH)/.test(String(x.kt)));
-    const q = norm($('ciQ').value);
+    const q = norm($('ciQ').value), sc = this.quet(q);
+    if (sc !== undefined) return sc ? [sc] : [];       // mã quét: chỉ hiện đúng cổ đông đó, bất kể bộ lọc
     if (/^\d{1,4}$/.test(q)) { const ex = L.filter(x => String(x.stt) === q); if (ex.length) return ex; }   // gõ đúng STT → chỉ hiện cổ đông đó
     const f = this.matcher(q, true);
     return f ? L.filter(f) : L;
@@ -127,7 +158,10 @@ page('checkin', {
     }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const q = norm($('ciQ').value), exact = /^\d{1,4}$/.test(q) ? this.data.find(x => String(x.stt) === q) : null;
+    const q = norm($('ciQ').value), sc = this.quet(q);
+    if (sc === null) return msg(`Mã quét ${$('ciQ').value.trim()} không khớp cổ đông nào trong danh sách.`, 'err');
+    if (sc) { $('ciQ').value = ''; this.pick(sc.row); if (num(sc.cpTD) > 0) msg(`${sc.stt}. ${sc.ten} ĐÃ check-in trước đó (${sc.ht}).`, 'warn'); return; }
+    const exact = /^\d{1,4}$/.test(q) ? this.data.find(x => String(x.stt) === q) : null;
     const row = exact ? exact.row : (this.hi != null && trs[this.hi]) ? +trs[this.hi].dataset.key : trs.length === 1 ? +trs[0].dataset.key : null;
     if (!row) return msg(trs.length ? 'Có nhiều kết quả – dùng ↑↓ để chọn dòng, hoặc gõ thêm.' : 'Không tìm thấy cổ đông.', 'info');
     if (e.ctrlKey) this.quick(row); else this.pick(row);
@@ -150,7 +184,7 @@ page('checkin', {
         { k: 'dk', label: 'ĐKSH', html: x => `<small>${esc(x.dk)}</small>` },
         { k: 'cp', label: 'CP', n: true, html: x => `<span class="cpn">${fmtN(x.cp, 0)}</span>` },
         { k: 'ht', label: 'Check-in', sv: x => x.ht || '~', html: x => (num(x.cpTD) > 0
-            ? `<span class="cis${x.ht === HT1 ? '' : x.ht === HT2 ? ' uq' : ' ng'}" title="${esc(x.ht + (x.ht !== HT1 && x.nhan ? ' → ' + x.nhan : ''))}">${x.ht === HT1 ? '✔ TT' : x.ht === HT2 ? '✔ UQ' : '✔ UQ ngoài'}</span>`
+            ? `<span class="cis${x.ht === HT1 ? '' : x.ht === HT2 ? ' uq' : ' ng'}" title="${esc(x.ht + (x.ht !== HT1 && x.nhan ? ' → ' + x.nhan : ''))}">${x.ht === HT1 ? '✔ TT' : x.ht === HT2 ? '✔ UQ' : '✔ UQ ngoài'}</span> <button class="btn mini" data-act="p" data-r="${x.row}" title="In phiếu cho cổ đông này">🖨</button>`
             : `<button class="qk" data-act="${x.row}" title="Check-in trực tiếp ngay (1 bấm)">✔</button>`) + (/^(LỖI|CẢNH)/.test(String(x.kt)) ? ' ' + chip(x.kt) : '') }
       ]
     });
@@ -162,6 +196,7 @@ page('checkin', {
     $('ciInfo').innerHTML = `<b>${esc(cur.stt)}. ${esc(cur.ten)}</b> <a class="lnk" id="ciDet">Xem chi tiết</a><br>ĐKSH ${cur.dk ? esc(cur.dk) : '—'} · <span class="cpn">${fmtN(cur.cp, 0)}</span> CP ${lkIcon(cur.lk)}<br>
       Trạng thái: ${esc(cur.ht || 'chưa check-in')} ${cur.nhan ? '→ ' + esc(cur.nhan) : ''}<br>${cur.kt ? chip(cur.kt) : ''}`;
     $('ciDet').onclick = () => showCD(cur.row - 1);          // 02B dòng r ↔ 02_CO_DONG dòng r-1
+    $('ciIn').hidden = !(num(cur.cpTD) > 0);
     if (keep) return;
     this.rcd = null; $('ciNm').value = ''; $('ciId').value = ''; $('ciCp').value = cur.g === '' ? '' : cur.g;
     if (cur.ht === HT2) {
@@ -249,6 +284,7 @@ page('checkin', {
     this.resetForm();
     msg(`Đã lưu: ${ten} – ${saved.ht || ''}${saved.nhan && saved.ht !== HT1 ? ' → ' + saved.nhan : ''} · ${kt}`,
       kt.startsWith('LỖI') ? 'err' : kt.startsWith('CẢNH') ? 'warn' : 'ok');
+    if ($('ciInA').checked && num(saved.cpTD) > 0 && !kt.startsWith('LỖI')) this.inPhieu(row, null, true);
   },
   async undo() {
     const cur = this.cur; if (!cur) return;
