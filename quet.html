@@ -83,7 +83,10 @@ async function traCuu(ma) {
 // ---------- camera ----------
 async function taoDoc() {
   if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const b = new BarcodeDetector({ formats: ['qr_code'] }); return async v => { const r = await b.detect(v); return r[0] && r[0].rawValue; }; } } catch (e) { } }
-  throw new Error('trình duyệt này không có sẵn bộ đọc mã QR (iPhone) – dùng điện thoại Android với Chrome');
+  // máy không có sẵn bộ đọc (iPhone…) → dùng jsQR đặt cùng thư mục
+  if (!window.jsQR) await new Promise((r, j) => { const s = document.createElement('script'); s.src = 'jsQR.js?v=1.4.0'; s.onload = r; s.onerror = () => j(new Error('không tải được bộ đọc mã – kiểm tra mạng rồi mở lại trang')); document.head.appendChild(s); });
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  return async v => { const k = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight)); c.width = v.videoWidth * k; c.height = v.videoHeight * k; g.drawImage(v, 0, 0, c.width, c.height); const r = jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' }); return r && r.data; };
 }
 async function batCam() {
   try {
