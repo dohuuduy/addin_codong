@@ -7,8 +7,9 @@ const BR = { dlg: null, seq: 0, wait: {}, chunks: {}, settings: {}, url: '', ses
 const BR_CHUNK = 30000;
 const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'dhd_ptpl', 'Office.AutoShowTaskpaneWithDocument'];
 
-// Kiểm tra bộ API (trong hộp thoại không có Office.context.requirements → coi như có, taskpane sẽ báo lỗi nếu thiếu)
-function apiOk(set, ver) { try { return Office.context.requirements.isSetSupported(set, ver); } catch (e) { return true; } }
+// Kiểm tra bộ API. Trong cửa sổ lớn, Office luôn trả lời "không có ExcelApi" dù Excel có đủ → hỏi taskpane (BR.api)
+const BR_API = ['1.6', '1.9', '1.13'];
+function apiOk(set, ver) { if (WIN && set === 'ExcelApi') return !BR.api || BR.api[ver] !== false; try { return Office.context.requirements.isSetSupported(set, ver); } catch (e) { return true; } }
 
 // ---------- gửi/nhận có chia nhỏ (thông điệp lớn bị giới hạn) ----------
 function brSend(send, obj) {
@@ -42,7 +43,7 @@ function brFromParent(o) {
   const w = BR.wait[o.rid]; if (!w) return; delete BR.wait[o.rid];
   if (o.ok) w.res(o.res); else { const e = new Error(o.err && o.err.message || 'Lỗi'); if (o.err) e.code = o.err.code; w.rej(e); }
 }
-async function brPull() { const r = await brCall({ op: 'state' }); BR.settings = r.settings || {}; BR.url = r.url || ''; }
+async function brPull() { const r = await brCall({ op: 'state' }); BR.settings = r.settings || {}; BR.url = r.url || ''; BR.api = r.api || null; }
 
 // ----- Excel.run từ xa: ghi lại thao tác bằng Proxy, gửi khi ctx.sync() -----
 const BR_REF = new WeakMap();   // proxy → hàm lấy id
@@ -183,7 +184,7 @@ async function brFromChild(o) {
   try {
     if (o.op === 'state') {
       const st = {}; BR_KEYS.forEach(k => { const v = sget(k); if (v != null) st[k] = v; });
-      return reply({ ok: true, res: { settings: st, url: docUrl() } });
+      return reply({ ok: true, res: { settings: st, url: docUrl(), api: Object.fromEntries(BR_API.map(v => [v, apiOk('ExcelApi', v)])) } });
     }
     if (o.op === 'sset') { await sset(o.obj); return reply({ ok: true }); }
     if (o.op === 'sync') return brPush(brSession(o.sid), { ops: o.ops, reply });
@@ -192,7 +193,7 @@ async function brFromChild(o) {
       const u = Uint8Array.from(atob(o.b64), c => c.charCodeAt(0));
       saveBlob(new Blob([u], { type: o.type || 'application/octet-stream' }), o.name); return reply({ ok: true });
     }
-    if (o.op === 'fn' && o.name === 'taiBanSao') {
+    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked'].includes(o.name)) {
       const u0 = S.user; if (o.user) S.user = o.user;
       try { return reply({ ok: true, res: await window[o.name](...(o.args || [])) }); } finally { S.user = u0; }
     }

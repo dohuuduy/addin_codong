@@ -15,7 +15,7 @@ page('chot', {
         <hr>
         <b class="small">Lưu trữ kết quả kỳ vào sheet 17_LUU_TRU_KY</b>
         <div class="field"><label id="chLtLbl">Mật khẩu lưu trữ</label><input id="chLtPw" type="password" autocomplete="new-password"><span class="hint" id="chLtHint"></span></div>
-        <label class="small"><input type="checkbox" id="chLtDh" checked> Lưu cả danh sách cổ đông dự họp</label>
+        <label class="small"><input type="checkbox" id="chLtDh" checked> Lưu cả danh sách dự họp, chi tiết check-in và từng phiếu (để tra cứu theo cổ đông)</label>
       </div>
       <div class="row"><button class="btn primary" id="chLock">CHỐT KẾT QUẢ & KHÓA</button><button class="btn danger auto" id="chUnlock">Mở chốt</button></div>
       <div class="card" id="chWhyF" hidden>

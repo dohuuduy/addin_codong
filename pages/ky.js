@@ -43,9 +43,9 @@ page('ky', {
     const all = (k && k.trangThai === 'DA_CHOT' ? [...H, k] : H).slice().reverse();
     $('kyHist').innerHTML = all.length ? all.map(x => {
       const t = x.tomTat || {};
-      return `<div class="item"><b>Kỳ ${esc(x.ma)}</b> · ${esc(x.ten || '')}${x.trangThai === 'MO_LAI' ? ' <span class="chip warn">đã mở chốt, chưa chốt lại</span>' : ''}<br>
+      return `<div class="item"><b>Kỳ ${esc(x.ma)}</b> · ${esc(x.ten || '')}${x.trangThai === 'MO_LAI' ? ' <span class="chip warn">đã mở chốt, chưa chốt lại</span>' : x.trangThai === 'CHUA_CHOT' ? ' <span class="chip warn">lưu khi chưa chốt</span>' : ''}<br>
         <small>Đại hội ${esc(fmtD(t.ngayDH))}${t.diaDiem ? ' tại ' + esc(t.diaDiem) : ''} · CP dự họp ${esc(fmtN(t.cpDuHop, 0))} (${esc(fmtP(t.tyLe))}) · ${esc(t.soCD || '')} CĐ</small><br>
-        <small>Chốt ${esc(fmtDT(x.chotLuc))} · ${esc(x.chotBoi || '')} · file: ${esc(x.file || '?')}</small>
+        <small>${x.trangThai === 'CHUA_CHOT' ? 'Lưu' : 'Chốt'} ${esc(fmtDT(x.chotLuc))} · ${esc(x.chotBoi || '')} · file: ${esc(x.file || '?')}</small>
         ${t.trungCuHDQT && t.trungCuHDQT.length ? `<br><small><b>HĐQT:</b> ${esc(t.trungCuHDQT.join(', '))}</small>` : ''}
         ${t.trungCuBKS && t.trungCuBKS.length ? `<br><small><b>BKS:</b> ${esc(t.trungCuBKS.join(', '))}</small>` : ''}
         ${t.toTrinh && t.toTrinh.length ? `<br><small><b>Tờ trình:</b> ${t.toTrinh.map(x => `số ${esc(x.so)} ${esc(fmtP(x.dy))} – ${esc(x.kq)}`).join('; ')}</small>` : ''}</div>`;
@@ -70,10 +70,13 @@ page('ky', {
 
   async veXoa(k, chot) {
     const d = await this.dem(), kh = KHOA(), khoa = kh && kh.on, coKQ = d.ci + d.bau + d.bq > 0;
-    const nam = String((+(k && k.ma) || new Date().getFullYear()) + 1);
+    const b5 = (await read({ d: [SH.TT, 'B5'] })).d[0][0], namCu = String(isNum(b5) && b5 ? serialToDate(b5).getUTCFullYear() : new Date().getFullYear());
+    const nam = String((+(k && k.ma) || +namCu) + 1), ltCo = await ltExists();
+    // đã chốt = đã ghi 17_LUU_TRU_KY; chưa chốt mà có dữ liệu → lưu trữ ngay trước khi xóa
+    this.canLuu = !chot && coKQ; this.deMa = null;
     $('kyAct').innerHTML = `<h3>Chuẩn bị kỳ đại hội mới</h3>
       ${chot ? `<div class="banner ok small">Kỳ ${esc(k ? k.ma : '')} đã chốt, kết quả đã nằm trong 17_LUU_TRU_KY. Có thể xóa dữ liệu để sang kỳ mới.</div>`
-        : coKQ ? `<div class="banner warn small">Kỳ này <b>CHƯA CHỐT</b>: kết quả chưa được ghi vào 17_LUU_TRU_KY. Nếu đại hội đã họp thật, hãy chốt trước. Nếu chỉ là dữ liệu tập dượt thì xóa luôn được.</div>
+        : coKQ ? `<div class="banner warn small">Kỳ này <b>CHƯA CHỐT</b>. Đại hội đã họp thật thì nên chốt trước; nếu không, bước xóa sẽ tự lưu kết quả vào 17_LUU_TRU_KY và ghi rõ "chưa chốt".</div>
           <button class="btn" id="kyGoChot">Đến Chốt & nhật ký ›</button>`
         : '<div class="banner info small">Chưa có check-in hay phiếu nào.</div>'}
       <button class="btn" id="kyMo">Xóa dữ liệu để chuẩn bị kỳ mới…</button>
@@ -101,6 +104,16 @@ page('ky', {
         <label class="small"><input type="checkbox" id="kyKeepTT2"> Nội dung ${fmtN(d.t, 0)} tờ trình</label><br>
         <label class="small"><input type="checkbox" id="kyKeepUV"> ${fmtN(d.uv, 0)} ứng viên</label><br>
         <label class="small"><input type="checkbox" id="kyKeepBKP"> Đoàn chủ tịch, Ban thư ký, Ban kiểm phiếu</label>
+        ${this.canLuu ? `<hr>
+        <b class="small">Lưu trữ kỳ cũ để tra cứu (ghi vào 17_LUU_TRU_KY ngay trước khi xóa)</b>
+        <div id="kyLtF">
+          <div class="field"><label>Mã kỳ cũ</label><input id="kyMaCu" value="${esc((k && k.ma) || namCu)}"></div>
+          <div class="field"><label>Tên kỳ cũ</label><input id="kyTenCu" value="${esc((k && k.ten) || 'ĐHĐCĐ năm ' + namCu)}"></div>
+          <div class="field"><label>${ltCo ? 'Mật khẩu lưu trữ (đã đặt trước đây)' : 'Đặt mật khẩu lưu trữ (tối thiểu 4 ký tự)'}</label><input id="kyLtPw" type="password" autocomplete="new-password"></div>
+          ${ltCo ? '' : '<div class="field"><label>Nhập lại mật khẩu lưu trữ</label><input id="kyLtPw2" type="password" autocomplete="new-password"></div>'}
+          <div class="small muted">Lưu kết quả bầu, tờ trình, từng lượt check-in, ủy quyền và ý kiến từng phiếu. Xem lại ở màn Tra cứu kỳ trước, không cần mật khẩu; mật khẩu chỉ để ghi thêm hoặc sửa.</div>
+        </div>
+        <label class="small"><input type="checkbox" id="kyBo"> Đây là dữ liệu tập dượt – không lưu trữ</label>` : ''}
         <hr>
         <b class="small">Bước 1 – Tải bản sao để phòng khi cần lại</b>
         <div class="row" style="margin-top:4px"><button class="btn blue" id="kySao">Tải bản sao</button></div>
@@ -114,6 +127,7 @@ page('ky', {
       </div>`;
     if ($('kyGoChot')) $('kyGoChot').onclick = () => show('chot');
     $('kyMo').onclick = () => { $('kyForm').hidden = false; $('kyMo').hidden = true; $('kyMa').focus(); };
+    if ($('kyBo')) $('kyBo').onchange = () => { $('kyLtF').hidden = $('kyBo').checked; };
     $('kySao').onclick = () => busy($('kySao'), 'Đang tạo bản sao…', () => this.sao());
     $('kyInit').onclick = () => this.khoiTao();
     $('kyMa').oninput = () => { $('kyTen').value = 'ĐHĐCĐ năm ' + $('kyMa').value.trim(); };
@@ -139,6 +153,14 @@ page('ky', {
     if (!ma) { $('kyMa').focus(); return msg('Nhập mã kỳ mới.', 'err'); }
     const cu = [...(k.lichSu || []).map(x => x.ma), ...(k.chotLuc ? [k.ma] : []), ...((LTI() || {}).ky || [])].map(String);
     if (cu.includes(ma)) { $('kyMa').focus(); return msg(`Mã ${ma} đã dùng cho kỳ đã chốt – chọn mã khác để không ghi đè lưu trữ.`, 'err'); }
+    const luu = this.canLuu && !$('kyBo').checked, maCu = luu ? $('kyMaCu').value.trim() : '', tenCu = luu ? $('kyTenCu').value.trim() : '', ltPw = luu ? $('kyLtPw').value : '';
+    if (luu) {
+      if (!maCu) { $('kyMaCu').focus(); return msg('Nhập mã kỳ cũ để lưu trữ.', 'err'); }
+      if (maCu === ma) { $('kyMa').focus(); return msg('Mã kỳ mới phải khác mã kỳ cũ.', 'err'); }
+      if (ltPw.length < 4) { $('kyLtPw').focus(); return msg('Nhập mật khẩu lưu trữ (tối thiểu 4 ký tự), hoặc đánh dấu là dữ liệu tập dượt.', 'err'); }
+      if ($('kyLtPw2') && ltPw !== $('kyLtPw2').value) { $('kyLtPw2').focus(); return msg('Hai lần nhập mật khẩu lưu trữ không khớp.', 'err'); }
+      if (cu.includes(maCu) && maCu !== String(k.ma) && this.deMa !== maCu) { this.deMa = maCu; $('kyMaCu').focus(); return msg(`Kỳ ${maCu} đã có trong lưu trữ. Đổi mã khác, hoặc bấm xóa lần nữa để GHI ĐÈ kỳ ${maCu} đã lưu.`, 'warn'); }
+    }
     if (khoa && !pw) { $('kyPw').focus(); return msg('Nhập mật khẩu khóa của kỳ cũ.', 'err'); }
     if (!$('kyTuSao').checked) return msg('Làm Bước 1: tải bản sao, mở thử rồi đánh dấu xác nhận.', 'err');
     if (norm($('kyGo').value) !== 'xoa') { $('kyGo').focus(); return msg('Gõ chữ XOA vào ô xác nhận.', 'err'); }
@@ -147,6 +169,13 @@ page('ky', {
     const keepCD = $('kyKeepCD').checked, keepUV = $('kyKeepUV').checked, keepBKP = $('kyKeepBKP').checked, keepTT = $('kyKeepTT2').checked;
     const kq = await busy($('kyInit'), 'Đang xóa…', async () => {
       try {
+        let luuK = null;
+        if (luu) {                                               // lưu trữ hỏng (sai mật khẩu…) → dừng, chưa xóa gì
+          msg('Đang lưu trữ kỳ cũ…', 'info');
+          const t = nowSerial(), boi = S.user + ' (chưa chốt)', tomTat = await tomTatKy();
+          const lt = await luuTruKy(maCu, tenCu, t, boi, ltPw, true); this.deMa = maCu;
+          luuK = { ma: maCu, ten: tenCu, trangThai: 'CHUA_CHOT', chotLuc: t, chotBoi: S.user, file: fileName(docUrl()), tomTat, n: lt.n };
+        }
         msg('Đang xóa dữ liệu kỳ cũ…', 'info');
         const truoc = JSON.stringify(await this.docQT()), hasTT = this.hasTT;
         // đang khóa: ô nhập đã bị đổi thành khóa → dùng bản đồ ghi lúc chốt; chưa khóa: quét ngay
@@ -187,18 +216,18 @@ page('ky', {
         catch (e) { console.warn('IN_TAM', e); cb.push(`Chưa xóa được sheet ${IN_SHEET} (phiếu đã dựng của kỳ cũ).`); }
         const cuK = Object.assign({}, k); delete cuK.lichSu;
         await sset({
-          dhd_ky: { ma, ten, trangThai: 'DANG_NHAP', taoLuc: nowSerial(), taoBoi: S.user, lichSu: [...(k.lichSu || []), ...(k.chotLuc ? [cuK] : [])] },
+          dhd_ky: { ma, ten, trangThai: 'DANG_NHAP', taoLuc: nowSerial(), taoBoi: S.user, lichSu: [...(k.lichSu || []), ...(luuK ? [luuK] : k.chotLuc ? [cuK] : [])] },
           dhd_khoa: null
         });
         if (JSON.stringify(await this.docQT()) !== truoc) cb.push('Có ô quy tắc khác trước khi xóa – so lại 01_THONG_TIN, 00_DIEU_LE, 15_TO_TRINH với bản sao.');
-        await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma}: xóa dữ liệu kỳ ${k.ma || 'trước'}`, `Giữ quy tắc tính tỷ lệ; giữ thêm: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'thành phần ký', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'không'}`);
+        await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma}: xóa dữ liệu kỳ ${maCu || k.ma || 'trước'}${luuK ? ` (đã lưu ${luuK.n} dòng vào ${SH.LT})` : ''}`, `Giữ quy tắc tính tỷ lệ; giữ thêm: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'thành phần ký', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'không'}`);
         if (NQ.on) try { await nqTat(); } catch (e) { console.warn(e); }
-        return { cb };
+        return { cb, luuK };
       } catch (e) { fail(e); }
     });
     if (!kq) return;
     $('kyForm').hidden = true;                                  // để load() vẽ lại
     await loadCap(true).catch(() => { }); await refresh(false);
-    msg(`Đã sang kỳ ${ma}. ${kq.cb.length ? kq.cb.join(' ') : 'Quy tắc tính tỷ lệ còn nguyên (đã đối chiếu).'} Dùng File → Save As đặt TÊN MỚI cho file kỳ này, rồi xem lại ngày họp, số cổ phiếu, số ghế ở Thiết lập.`, kq.cb.length ? 'warn' : 'ok');
+    msg(`Đã sang kỳ ${ma}. ${kq.luuK ? `Kỳ ${maCu} đã lưu ${kq.luuK.n} dòng, xem ở Tra cứu kỳ trước. ` : ''}${kq.cb.length ? kq.cb.join(' ') : 'Quy tắc tính tỷ lệ còn nguyên (đã đối chiếu).'} Dùng File → Save As đặt TÊN MỚI cho file kỳ này, rồi xem lại ngày họp, số cổ phiếu, số ghế ở Thiết lập.`, kq.cb.length ? 'warn' : 'ok');
   }
 });

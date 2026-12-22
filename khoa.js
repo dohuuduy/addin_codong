@@ -58,6 +58,7 @@ function runsToRanges(props, c0, r0) {
   return out;
 }
 async function scanUnlocked(names) {
+  if (WIN) return brCall({ op: 'fn', name: 'scanUnlocked', args: [names] });     // hàng trăm nghìn ô: dò ngay ở taskpane, chỉ gửi kết quả sang
   if (!apiOk('ExcelApi', '1.9')) throw new Error('Excel này quá cũ (cần ExcelApi 1.9 – Microsoft 365 / Excel 2021 trở lên) để khóa cứng dữ liệu.');
   return Excel.run(async ctx => {
     const L = names.map(n => {
