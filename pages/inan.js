@@ -2,6 +2,7 @@
    Mẫu do người dùng chọn: Word (.docx, biến {ten_bien} – docxtemplater) hoặc Excel (một sheet trong file, ô chứa {ten_bien}).
    Mỗi cổ đông một phiếu: Word → 1 file nhiều trang hoặc mỗi cổ đông 1 file (.zip); Excel → sheet IN_TAM, mỗi cổ đông 1 trang in. */
 const IN_SHEET = 'IN_TAM';
+const IN_LENH = 'IN_LENH';               // sheet ẩn: add-in ghi lệnh in, macro trong ThisWorkbook in IN_TAM rồi ghi lại trạng thái
 const IN_UV_MAX = 20, IN_TT_MAX = 30;
 const IN_LOAI = [
   { id: 'thumoi', ten: 'Thư mời', word: 'templates/IN_ThuMoi.docx', sheet: 'MAU_THU_MOI', out: 'ThuMoi' },
@@ -142,17 +143,50 @@ async function inExcel(sheetName, datas, raws) {
     await ctx.sync();
     datas.forEach((D, k) => ph.forEach(([i, j, f]) => { out.getRangeByIndexes(r0 + k * h + i, c0 + j, 1, 1).values = [[inFill(f, D, raws[k], miss)]]; }));
     await ctx.sync();
-    // vùng in + tỷ lệ để mỗi khối phiếu vừa đúng 1 trang (Excel bỏ qua ngắt trang khi dùng "Fit to page")
+    // vùng in + tỷ lệ để mỗi khối phiếu vừa đúng 1 trang (Excel bỏ qua ngắt trang khi dùng "Fit to page"; chừa 9%/5% vì khi in, cột/dòng rộng hơn số đo)
     out.pageLayout.setPrintArea(out.getRangeByIndexes(r0, c0, h * N, w));
     const pl = src.pageLayout, P = PAPER[pl.paperSize] || PAPER.A4, land = String(pl.orientation).toLowerCase() === 'landscape';
     const PW = (land ? P[1] : P[0]) - num(pl.leftMargin) - num(pl.rightMargin), PH = (land ? P[0] : P[1]) - num(pl.topMargin) - num(pl.bottomMargin);
     const bw = cw.reduce((s, x) => s + num(x.columnWidth), 0), bh = rh.reduce((s, x) => s + num(x.rowHeight), 0);
-    const scale = Math.max(10, Math.min(100, Math.floor(Math.min(1, bw ? PW / bw : 1, bh ? PH / bh : 1) * 100)));
+    const scale = Math.max(10, Math.min(100, Math.floor(Math.min(1, bw ? PW * 0.91 / bw : 1, bh ? PH * 0.95 / bh : 1) * 100)));
     out.pageLayout.zoom = { scale };
     out.activate(); out.getRangeByIndexes(r0, c0, 1, 1).select();
     await ctx.sync();
   });
   return [...miss];
+}
+
+// ---------- in thẳng ra máy in (nhờ macro trong file .xlsm) ----------
+// Trả {tt, ct}: XONG (ct = máy in) · LECH (ct = số trang thật) · LOI (ct = lý do) · KHONG_MACRO · KHONG_RO
+async function inThang(pages, copies, opt = {}) {
+  const wait = ms => new Promise(r => setTimeout(r, ms)), t1 = opt.nhan || 8000, t2 = opt.xong || 600000;
+  const id = 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  await Excel.run(async ctx => {
+    let ws = ctx.workbook.worksheets.getItemOrNullObject(IN_LENH); ws.load('name'); await ctx.sync();
+    if (ws.isNullObject) {
+      ws = ctx.workbook.worksheets.add(IN_LENH);
+      ws.getRange('A1:F1').values = [['Mã lệnh', 'Số bản', 'Số trang', 'Sheet', 'Trạng thái', 'Chi tiết']];
+      ws.visibility = 'VeryHidden'; await ctx.sync();
+    }
+    ws.getRange('A2:F2').values = [[id, copies, pages, IN_SHEET, '', '']];
+    await ctx.sync();
+  });
+  const t0 = Date.now(); let tt = '';
+  for (; ;) {
+    await wait(opt.nhip || 700);
+    try {
+      const v = (await read({ l: [IN_LENH, 'A2:F2'] })).l[0];
+      if (v[0] !== id) return { tt: 'KHONG_RO', ct: '' };
+      tt = String(v[4]);
+      if (['XONG', 'LECH', 'LOI'].includes(tt)) return { tt, ct: String(v[5]) };
+    } catch (e) { if (Date.now() - t0 > t2) return { tt: 'KHONG_RO', ct: '' }; continue; }   // Excel đang bận in → chờ tiếp
+    if (!tt && Date.now() - t0 > t1) {
+      // macro không nhận lệnh → hủy lệnh để không in muộn ngoài ý muốn
+      await Excel.run(async ctx => { ctx.workbook.worksheets.getItem(IN_LENH).getRange('A2').values = [['']]; await ctx.sync(); });
+      return { tt: 'KHONG_MACRO', ct: '' };
+    }
+    if (Date.now() - t0 > t2) return { tt: 'KHONG_RO', ct: '' };
+  }
 }
 
 // mẫu Excel mặc định: tạo sheet MAU_… với bố cục đơn giản (người dùng sửa lại hình thức tùy ý)
@@ -203,6 +237,7 @@ async function inMakeExcelTpl(L, d) {
     for (let i = 1; i <= last; i++) ws.getRange(`A${i}`).format.rowHeight = heights[i] || 18;
     cells.forEach(x => {
       const g = ws.getRange(x.a); if (x.a.includes(':')) g.merge(false);
+      g.format.font.name = 'Times New Roman'; g.format.font.size = 12; g.format.verticalAlignment = 'Center';   // gộp ô làm mất định dạng đã đặt
       const p = parseA1A(x.a); g.values = Array.from({ length: p.h }, (_, i) => Array.from({ length: p.w }, (_, j) => i === 0 && j === 0 ? x.t : ''));
       if (x.b) g.format.font.bold = true; if (x.i) g.format.font.italic = true; if (x.z) g.format.font.size = x.z;
       g.format.horizontalAlignment = x.c ? 'Center' : x.r ? 'Right' : 'Left';
@@ -233,6 +268,7 @@ page('inan', {
           <div class="field" style="flex:2;margin:0"><label>Mẫu in</label><select id="inTpl"></select></div>
           <div class="field" style="flex:2;margin:0"><label>Cách xuất</label><select id="inMode"></select></div>
         </div>
+        <div class="row inrg" id="inDirRow" style="margin:8px 0 0"><label class="small"><input type="checkbox" id="inDir" style="width:16px;height:16px;min-height:0;padding:0;vertical-align:middle"> <b>In thẳng ra máy in</b></label><span class="small">Số bản</span><input id="inCp" type="number" min="1" max="20" value="1"></div>
         <div class="small muted" id="inHint" style="margin-top:4px"></div>
       </div>
       <input id="inQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / mã" autocomplete="off">
@@ -252,6 +288,8 @@ page('inan', {
     $('inList').addEventListener('click', e => { const b = e.target.closest('[data-act="p"]'); if (!b) return; e.stopPropagation(); const x = this.d.recs.find(r => r.key === b.dataset.k); if (x) this.print([x], b); });
     $('inTpl').onchange = () => { inLS('tpl_' + this.loai, $('inTpl').value); this.renderMode(); this.renderMgr(); };
     $('inMode').onchange = () => { const t = this.tpl(); if (t) inLS('mode_' + t.kind, $('inMode').value); this.renderHint(); };
+    $('inDir').checked = inLS('thang') === '1';
+    $('inDir').onchange = () => { inLS('thang', $('inDir').checked ? '1' : '0'); this.renderHint(); };
     $('inMgr').addEventListener('toggle', () => { if ($('inMgr').open) this.renderMgr(); });
     await this.load();
   },
@@ -295,9 +333,11 @@ page('inan', {
     const t = this.tpl(), m = $('inMode').value, L = this.L();
     let h = t.kind === 'word'
       ? (m === 'files' ? 'Mỗi cổ đông thành một file .docx riêng, gói chung trong một file .zip (giải nén rồi in).' : 'Một file .docx, mỗi cổ đông một trang – mở bằng Word rồi in một lần.')
-      : `Add-in dựng sheet <b>${IN_SHEET}</b> từ sheet mẫu <b>${esc(t.sheet)}</b>: mỗi cổ đông một khối = một trang in (có ngắt trang). Xong bấm <b>Ctrl+P</b>. Logo/ảnh nên đặt ở Header của trang (Page Layout → Header) để lặp trên mọi trang.`;
+      : `Add-in dựng sheet <b>${IN_SHEET}</b> từ sheet mẫu <b>${esc(t.sheet)}</b>: mỗi cổ đông một khối = một trang in (có ngắt trang).${$('inDir').checked ? '' : ' Xong bấm <b>Ctrl+P</b>.'} Logo/ảnh nên đặt ở Header của trang (Page Layout → Header) để lặp trên mọi trang.`;
     if (L.id === 'bq' && this.d.hasTTR === false) h = `<span style="color:var(--errfg)">Không đọc được sheet ${SH.TTR} – phiếu biểu quyết sẽ không có nội dung. Tạo/nhập ở "Tờ trình & kết quả" trước.</span><br>` + h;
     else if (L.id === 'bq' && this.d.hasTTR) h = (this.d.lists.so_to_trinh ? `Phiếu gồm <b>${this.d.lists.so_to_trinh} tờ trình</b> (lấy từ ${SH.TTR}).<br>` : `<span style="color:var(--errfg)">${SH.TTR} chưa có tờ trình nào (cột B trống) – nhập ở "Tờ trình & kết quả" trước.</span><br>`) + h;
+    $('inDirRow').style.display = t.kind === 'excel' ? '' : 'none'; $('inCp').disabled = !$('inDir').checked;
+    if (t.kind === 'excel' && $('inDir').checked) h += '<br><b>In thẳng:</b> dựng xong là in ra máy in mặc định của Windows, không hỏi lại. File phải có macro in và đã bật macro (Enable Content).';
     $('inHint').innerHTML = h;
   },
   shown() {
@@ -332,6 +372,8 @@ page('inan', {
     const t = this.tpl(), L = this.L(), mode = $('inMode').value;
     if (t.missing) return msg(`Không thấy sheet mẫu "${t.sheet}" trong file.`, 'err');
     if (L.id !== 'thumoi' && L.id !== 'bq' && !this.d.lists.so_uv) msg(`Chưa có ứng viên ${L.id === 'hdqt' ? 'HĐQT' : 'BKS'} ở 03_UNG_VIEN – phiếu sẽ để trống danh sách ứng viên.`, 'warn');
+    const thang = t.kind === 'excel' && $('inDir').checked, cp = Math.min(20, Math.max(1, Math.floor(num($('inCp').value)) || 1));
+    if (thang && recs.length * cp > 10 && btn && !confirm2(btn, `Bấm lại để in ${recs.length * cp} tờ`)) return;
     await busy(btn, recs.length > 1 ? `Đang tạo ${recs.length} phiếu…` : 'Đang tạo…', async () => {
       try {
         const datas = recs.map(x => inRecData(this.d, x));
@@ -343,7 +385,18 @@ page('inan', {
           const miss = await inExcel(t.sheet, datas, recs.map(x => x.R));
           done = `Đã dựng sheet ${IN_SHEET}: ${recs.length} phiếu, mỗi phiếu một trang. Bấm Ctrl+P để in.` + (miss.length ? ` Biến không có dữ liệu (đã để trống): ${miss.map(k => '{' + k + '}').join(', ')}.` : '');
         }
-        try { await logNK('In ấn', `In ${recs.length} ${L.ten.toLowerCase()} – ${t.kind === 'word' ? 'Word' : 'Excel'}: ${t.ten}`, recs.slice(0, 40).map(x => x.ma).join(', ')); } catch (e) { console.warn('logNK', e); }
+        let loi = '';
+        if (thang) {
+          btn.innerHTML = '⏳ Đang gửi ra máy in…';
+          const k = await inThang(recs.length, cp), tay = ` Phiếu đã dựng ở sheet ${IN_SHEET}, có thể bấm Ctrl+P để in tay.`;
+          if (k.tt === 'XONG') done = `Đã gửi ${recs.length} phiếu${cp > 1 ? ` × ${cp} bản` : ''} ra máy in: ${k.ct}.`;
+          else if (k.tt === 'LECH') loi = `CHƯA IN: sheet ${IN_SHEET} ra ${k.ct} trang trong khi có ${recs.length} phiếu. Chỉnh khổ giấy/lề/vùng in của sheet mẫu "${t.sheet}" rồi in lại.`;
+          else if (k.tt === 'LOI') loi = `Macro in báo lỗi: ${k.ct}. Kiểm tra máy in trước khi in lại.`;
+          else if (k.tt === 'KHONG_MACRO') loi = 'CHƯA IN: file này chưa có macro in, hoặc chưa bật macro (Enable Content).' + tay;
+          else loi = 'Không nhận được kết quả in. Kiểm tra máy in trước khi in lại để tránh in trùng.';
+        }
+        if (loi) return msg(loi, 'err');
+        try { await logNK('In ấn', `In ${recs.length} ${L.ten.toLowerCase()} – ${t.kind === 'word' ? 'Word' : 'Excel'}${thang ? ' (in thẳng, ' + cp + ' bản)' : ''}: ${t.ten}`, recs.slice(0, 40).map(x => x.ma).join(', ')); } catch (e) { console.warn('logNK', e); }
         msg(done, 'ok');
       } catch (e) { this.tplErr(e); }
     });
@@ -359,7 +412,7 @@ page('inan', {
     const sample = s0 ? inRecData(d, s0) : Object.assign({}, d.C, d.lists);
     const isL = (k, v) => Array.isArray(v);
     const vars = Object.keys(sample).filter(k => !/^(uv|tt)_\d+_/.test(k) || /^(uv|tt)_[12]_/.test(k));
-    const excelSheets = this.sheets.filter(n => !/^\d{2}/.test(n) && n !== IN_SHEET);
+    const excelSheets = this.sheets.filter(n => !/^\d{2}/.test(n) && n !== IN_SHEET && n !== IN_LENH);
     $('inMgrBody').innerHTML = `
       <h4>Mẫu của "${esc(L.ten)}"</h4>
       ${A.map(t => `<div class="item row"><span>${t.kind === 'word' ? '📄' : '📊'} <b>${esc(t.ten)}</b> ${t.builtin ? '<span class="chip">có sẵn</span>' : ''}${t.missing ? ' <span class="chip err">thiếu sheet</span>' : ''}</span>
