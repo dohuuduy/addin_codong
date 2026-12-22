@@ -36,11 +36,12 @@ video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; b
   <div class="card" id="kq" hidden aria-live="polite"></div>
   <div class="card" id="cho" hidden aria-live="polite"></div>
 </main>
-<script src="quetma.js?v=1.24.0"></script>
+<script src="quetma.js?v=1.24.1"></script>
 <script>
 'use strict';
 const $ = i => document.getElementById(i), esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const W = ms => new Promise(r => setTimeout(r, ms));
+const VER = '1.24.1';
 let P = null, dem = 0, luot = 0, cam = null, det = null, tamDung = true, khoa = false, DS = new Map(), SO = new Map(), duDS = false;
 const mo = x => ['vao', 'quet', 'kq'].forEach(i => { $(i).hidden = !x.includes(i); });
 const chuan = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
@@ -75,7 +76,7 @@ function ra(o) { const [c, t] = cau(o); $('kq').innerHTML = (o.ten ? the(o) : ''
 async function taiDS(dau) {
   const im = () => { }, M = new Map(), S = new Map(); let n = 1;
   for (let tu = 0; tu < n;) {
-    const o = await (!tu && dau || hoi(await goiTin({ b: 'ds', tu }), im)); if (o.kq !== 'DS' || !o.d.length) return false;
+    const o = await (!tu && dau || hoi(await goiTin({ b: 'ds', tu }), im)); if (o.kq !== 'DS' || !o.d.length) throw new Error(o.ly || 'máy tính trả về ' + o.kq);
     n = o.n; tu += o.d.length; o.d.forEach(([stt, ma, ten, cp, tt]) => { const x = { stt, ma, ten, cp, tt }; M.set(ma, x); S.set(+stt, x); });
   }
   CHO.forEach(c => { const x = M.get(c.ma); if (x && !x.tt) x.tt = c.xong ? 1 : 3; });
@@ -104,10 +105,10 @@ function veCho() {
 async function chay() {                      // gửi tối đa 4 lượt cùng lúc
   while (dangGui < 4) {
     const x = CHO.slice().reverse().find(y => !y.gui && !y.xong && !y.loi); if (!x) return;
-    x.gui = true; dangGui++;
+    x.gui = true; dangGui++; const t0 = Date.now();
     (async () => {
       let o; try { o = await hoi(x, t => { if (x.st !== t) { x.st = t; veCho(); } }); } catch (e) { o = { kq: 'LOI', ly: e.message }; }
-      const [c, t] = cau(o), m = DS.get(x.ma); x.c = c; x.st = t; if (o.ten) x.ten = o.ten; if (o.stt) x.stt = o.stt;
+      const [c, t] = cau(o), m = DS.get(x.ma); x.c = c; x.st = `${t} (${Math.round((Date.now() - t0) / 1000)} giây)`; if (o.ten) x.ten = o.ten; if (o.stt) x.stt = o.stt;
       if (o.kq === 'XONG') { x.xong = true; dem++; }
       if (c !== 'ok') { x.loi = true; rung([200, 100, 200, 100, 200]); }        // phải bấm "Đã xem" mới mất
       if (m) m.tt = o.kq === 'XONG' || o.kq === 'ROI' ? 1 : o.kq === 'UQ' ? 2 : 0;
@@ -131,7 +132,7 @@ async function traCuu(ma) {
     o = Object.assign({}, x, { kq: khoa ? 'CHOT' : ['CHUA', 'ROI', 'UQ'][x.tt] });
   } else {                                   // chưa tải xong danh sách, hoặc cổ đông mới thêm → hỏi máy tính
     mo(['kq']); const bao = t => { $('kq').innerHTML = `<div class="kq cho">${esc(t)}</div><button id="huy">Hủy</button>`; $('huy').onclick = tiep; };
-    bao('Đang tìm…'); o = await hoi(await goiTin({ b: 'tim', ma }), bao, () => my !== luot); if (!o) return;
+    bao(duDS ? 'Không có trong danh sách đã tải – đang hỏi máy tính…' : 'Danh sách chưa tải xong – đang hỏi máy tính…'); o = await hoi(await goiTin({ b: 'tim', ma }), bao, () => my !== luot); if (!o) return;
   }
   if (o.kq !== 'CHUA') return ra(o);
   const m = x ? x.ma : o.ma || (c ? c[2] : s);
@@ -176,14 +177,16 @@ $('batdau').onclick = async () => {
   const L = $('file'); L.textContent = 'Đang kết nối máy tính…';
   const ds0 = hoi(await goiTin({ b: 'ds', tu: 0 }), () => { }), o = await hoi(await goiTin({ b: 'chao' }), t => { L.textContent = t; });   // hỏi cùng lúc cho nhanh
   if (o.kq !== 'OK') { mo(['kq']); const t = cau(o); $('kq').innerHTML = `<div class="kq ${t[0]}">${esc(t[1])}</div>`; L.textContent = ''; return; }
+  // trang trên điện thoại khác phiên bản với add-in → tự tải lại đúng bản
+  if (o.ver && o.ver !== VER && new URLSearchParams(location.search).get('v') !== o.ver) { location.replace('quet.html?v=' + encodeURIComponent(o.ver) + location.hash); return; }
   $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); khoa = o.khoa;
-  window.veFile = t => { L.textContent = 'File: ' + (o.file || '') + (khoa ? ' – ĐÃ CHỐT' : '') + ' · ' + t; };
+  window.veFile = t => { L.textContent = 'File: ' + (o.file || '') + (khoa ? ' – ĐÃ CHỐT' : '') + ' · ' + t + ' · v' + VER; };
   veFile('đang tải danh sách…');
   // lượt chưa ghi xong lần trước (trang bị đóng giữa chừng) → gửi tiếp, cùng số lượt nên không ghi trùng
   try { const c = JSON.parse(localStorage.getItem('dhd_q_cho') || 'null'); if (c && c.p === P.p) c.L.forEach(x => CHO.push(Object.assign(x, { ten: 'gửi tiếp lượt cũ', st: 'Đang gửi…' }))); } catch (e) { }
   veCho(); chay();
-  let ok = false; try { ok = await taiDS(ds0); } catch (e) { console.warn(e); }
-  veFile(ok ? `${DS.size} cổ đông, sẵn sàng` : 'chưa tải được danh sách, quét sẽ chậm hơn'); capNhat();
+  let ly = ''; for (let n = 0; n < 3 && !duDS; n++) try { await taiDS(n ? null : ds0); } catch (e) { ly = e.message; console.warn(e); }
+  veFile(duDS ? `${DS.size} cổ đông, sẵn sàng` : `KHÔNG tải được danh sách (${ly}), quét sẽ chậm`); capNhat();
 })();
 </script>
 </body>

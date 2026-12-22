@@ -5,7 +5,7 @@
 const NQ = { on: false, h: QM.rand(12), st: '', cl: '', log: [], done: new Map(), thu: new Map(), n: 0 };
 const nqCfg = () => { try { return JSON.parse(lsGet('dhd_quet', '{}')) || {}; } catch (e) { return {}; } };
 const nqSet = o => lsSet('dhd_quet', JSON.stringify(o));
-const nqLink = c => location.origin + location.pathname.replace(/[^/]*$/, '') + `quet.html#${c.id}.${c.k}`;
+const nqLink = c => location.origin + location.pathname.replace(/[^/]*$/, '') + `quet.html?v=${APP_VER}#${c.id}.${c.k}`;
 
 async function nqDoc() {                    // đọc mới từ Excel mỗi lần, không dùng dữ liệu đang hiện trên màn hình
   const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], k: [SH.TT, 'B45'], c: [SH.TT, 'B4'] });
@@ -31,7 +31,7 @@ async function nqXuLyLo(ms, lai = []) {
   ms.forEach((m, i) => {
     out[i] = (() => {
       if (!m) return { kq: 'LOI', ly: 'Tin không hợp lệ' };
-      if (m.b === 'chao') return { kq: 'OK', cty: d.cty, file: fileName(docUrl()), khoa: d.khoa };
+      if (m.b === 'chao') return { kq: 'OK', ver: APP_VER, cty: d.cty, file: fileName(docUrl()), khoa: d.khoa };
       const tt = x => !nqDa(x.v) ? 0 : num(x.v[4]) === 1 || x.v[5] === HT1 ? 1 : 2;
       if (m.b === 'ds') { const L = []; let co = 0; for (const x of d.rows.slice(num(m.tu))) { const e = [x.v[0], norm(x.v[1]), x.v[2], fmtN(x.v[3], 0), tt(x)]; co += new TextEncoder().encode(JSON.stringify(e)).length + 1; if (L.length && co > 60000) break; L.push(e); } return { kq: 'DS', n: d.rows.length, d: L }; }   // trạm nhận tối đa 100 KB một tin
       if (m.b === 'tt') return { kq: 'TT', khoa: d.khoa, n: d.rows.length, r: [1, 2].map(k => d.rows.filter(x => tt(x) === k).map(x => x.v[0])) };
@@ -89,7 +89,7 @@ async function nqVong() {                   // vòng nhận: lấy lượt chờ
           moi.forEach(x => { const n = (NQ.thu.get(x.id) || 0) + 1; NQ.thu.set(x.id, n); if (n >= 40) nho(x, { kq: 'LOI', ly: e.message }); });
         }
       }
-      for (const x of Q) { const o = NQ.done.get(x.id); if (o) kq.push({ id: x.id, d: await QM.ma(NQ.key, o) }); }
+      for (const x of Q) { const o = NQ.done.get(x.id); if (!o) continue; let t; try { t = await QM.ma(NQ.key, o); } catch (e) { t = await QM.ma(NQ.key, { kq: 'LOI', ly: e.message }); } kq.push({ id: x.id, d: t }); }
       nqBao(cho ? 'Excel đang bận (có ô đang gõ dở?) – sẽ thử lại…' : `Đang nhận · ${NQ.n} CĐ đã check-in bằng điện thoại`, cho ? 'warn' : 'ok');
       if (!kq.length) await w(cho ? 1000 : Date.now() - NQ.cuoi > 180000 ? 1500 : 300);     // vắng khách trên 3 phút thì hỏi thưa hơn
     } catch (e) { loi++; nqBao(`Mất kết nối trạm (${e.message}) – đang thử lại…`, 'err'); await w(Math.min(15000, 2000 * loi)); }

@@ -2,7 +2,7 @@
    Khóa chỉ nằm trong mã QR kết nối (phần sau dấu # của địa chỉ, không gửi lên máy chủ nào). */
 'use strict';
 const QM = {
-  b64: u => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  b64: u => { let s = ''; for (let i = 0; i < u.length; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, i + 4096)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },          // ghép từng đoạn: tin dài (danh sách) không làm tràn bộ nhớ gọi hàm
   un: s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)),
   rand: n => QM.b64(crypto.getRandomValues(new Uint8Array(n))),
   url: id => `https://script.google.com/macros/s/${id}/exec`,
