@@ -36,16 +36,16 @@ video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; b
   <div class="card" id="kq" hidden aria-live="polite"></div>
   <div class="card" id="cho" hidden aria-live="polite"></div>
 </main>
-<script src="quetma.js?v=1.24.1"></script>
+<script src="quetma.js?v=1.25.0"></script>
 <script>
 'use strict';
 const $ = i => document.getElementById(i), esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const W = ms => new Promise(r => setTimeout(r, ms));
-const VER = '1.24.1';
+const VER = '1.25.0';
 let P = null, dem = 0, luot = 0, cam = null, det = null, tamDung = true, khoa = false, DS = new Map(), SO = new Map(), duDS = false;
 const mo = x => ['vao', 'quet', 'kq'].forEach(i => { $(i).hidden = !x.includes(i); });
 const chuan = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
-const goiTin = async o => ({ id: QM.rand(12), d: await QM.ma(P.key, Object.assign({ nv: $('nv').value.trim() }, o)) });
+const goiTin = async o => ({ id: QM.rand(12), d: await QM.ma(P.key, Object.assign({ nv: $('nv').value.trim(), may: MAY }, o)) });
 
 // gửi 1 lượt và chờ add-in trả lời; gửi lại cùng số lượt nên không bao giờ ghi hai lần
 async function hoi(tin, bao, dung) {
@@ -60,7 +60,7 @@ async function hoi(tin, bao, dung) {
     await W(400);
   }
 }
-const TB = { KHONG: ['err', 'Mã này không có trong danh sách cổ đông'], PHIEU: ['err', 'Đây là mã trên PHIẾU, không phải thư mời'], CHOT: ['err', 'Đại hội đã chốt số liệu – không check-in được nữa'], DONG: ['err', 'Mã kết nối đã hết hiệu lực. Quét lại mã kết nối trên máy tính.'] };
+const TB = { KHONG: ['err', 'Mã này không có trong danh sách cổ đông'], PHIEU: ['err', 'Đây là mã trên PHIẾU, không phải thư mời'], CHOT: ['err', 'Đại hội đã chốt số liệu – không check-in được nữa'], DONG: ['err', 'Mã kết nối đã hết hiệu lực. Quét lại mã kết nối trên máy tính.'], CHAN: ['err', 'Bàn check-in không cho phép điện thoại này'], CHO: ['err', 'Điện thoại này chưa được bàn check-in cho phép'] };
 function cau(o) {                            // kết quả → [màu, câu báo]
   if (o.kq === 'ROI') return ['warn', `Đã check-in trước đó${o.luc ? ' lúc ' + o.luc : ''}${o.boi ? ' – ' + o.boi : ''}`];
   if (o.kq === 'UQ') return ['warn', `Đã khai ủy quyền${o.nhan ? ' cho ' + o.nhan : ''} – mời ra bàn check-in`];
@@ -94,33 +94,60 @@ async function capNhat() {                   // 45 giây một lần: ai đã ch
 }
 
 // ---------- hàng chờ ghi ngầm ----------
-const CHO = []; let dangGui = 0;             // {id, d, ma, stt, ten, st, c, xong, loi}
-const luuCho = () => { try { localStorage.setItem('dhd_q_cho', JSON.stringify({ p: P.p, L: CHO.filter(x => !x.xong && !x.loi).map(x => ({ id: x.id, d: x.d, ma: x.ma, stt: x.stt })) })); } catch (e) { } };
+// hai chặng: (1) đưa ngay lên trạm – từ lúc đó tắt điện thoại vẫn được ghi; (2) hỏi kết quả mọi lượt trong một lần gọi
+const CHO = []; let dangGui = 0, dangXem = false, tramCu = false;      // {id, d, ma, stt, ten, len, st, c, xong, loi, t0}
+const conCho = () => CHO.filter(x => !x.xong && !x.loi);
+const luuCho = () => { try { localStorage.setItem('dhd_q_cho', JSON.stringify({ p: P.p, L: conCho().map(x => ({ id: x.id, d: x.d, ma: x.ma, stt: x.stt })) })); } catch (e) { } };
 function veCho() {
-  const doi = CHO.filter(x => !x.xong && !x.loi).length, L = CHO.filter(x => x.loi || !x.xong).concat(CHO.filter(x => x.xong && !x.loi).slice(0, 6));
+  const c = conCho(), n = c.filter(x => !x.len).length, L = c.concat(CHO.filter(x => x.loi), CHO.filter(x => x.xong && !x.loi).slice(0, 6));
   $('cho').hidden = !CHO.length;
-  $('cho').innerHTML = `<b>Đã ghi ${dem}${doi ? ` · đang ghi ${doi} – đừng đóng trang` : ''}</b>` + L.map(x => `<div class="dong ${x.c || 'cho'}"><span>${esc(x.stt)}. ${esc(x.ten)}<br><small>${esc(x.st)}</small></span>${x.loi ? `<button data-x="${x.id}">Đã xem</button>` : ''}</div>`).join('');
+  $('cho').innerHTML = `<b>Đã ghi ${dem}</b>` + (c.length ? `<div class="kq ${n ? 'err' : 'cho'}">${n ? `Còn ${n} lượt CHƯA GỬI – đừng tắt trang` : `${c.length} lượt đã lên trạm – tắt được, máy tính sẽ ghi tiếp`}</div>` : '')
+    + L.map(x => `<div class="dong ${x.c || 'cho'}"><span>${esc(x.stt)}. ${esc(x.ten)}<br><small>${esc(x.st || (x.len ? 'Đã lên trạm, chờ Excel ghi' : 'Chưa gửi'))}</small></span>${x.loi ? `<button data-x="${x.id}">Đã xem</button>` : ''}</div>`).join('');
   $('cho').querySelectorAll('button').forEach(b => { b.onclick = () => { const i = CHO.findIndex(x => x.id === b.dataset.x); if (i >= 0) CHO.splice(i, 1); veCho(); }; });
 }
-async function chay() {                      // gửi tối đa 4 lượt cùng lúc
-  while (dangGui < 4) {
-    const x = CHO.slice().reverse().find(y => !y.gui && !y.xong && !y.loi); if (!x) return;
-    x.gui = true; dangGui++; const t0 = Date.now();
+function xongLuot(x, o) {
+  const [c, t] = cau(o), m = DS.get(x.ma); x.c = c; x.st = `${t} (${Math.round((Date.now() - x.t0) / 1000)} giây)`; if (o.ten) x.ten = o.ten; if (o.stt) x.stt = o.stt;
+  if (o.kq === 'XONG') { x.xong = true; dem++; }
+  if (c !== 'ok') { x.loi = true; rung([200, 100, 200, 100, 200]); }        // phải bấm "Đã xem" mới mất
+  if (m) m.tt = o.kq === 'XONG' || o.kq === 'ROI' ? 1 : o.kq === 'UQ' ? 2 : 0;
+  luuCho(); veCho();
+}
+function chay() {
+  while (dangGui < 5) {                      // chặng 1
+    const x = CHO.slice().reverse().find(y => !y.gui && !y.len && !y.xong && !y.loi); if (!x) break;
+    x.gui = true; dangGui++;
     (async () => {
-      let o; try { o = await hoi(x, t => { if (x.st !== t) { x.st = t; veCho(); } }); } catch (e) { o = { kq: 'LOI', ly: e.message }; }
-      const [c, t] = cau(o), m = DS.get(x.ma); x.c = c; x.st = `${t} (${Math.round((Date.now() - t0) / 1000)} giây)`; if (o.ten) x.ten = o.ten; if (o.stt) x.stt = o.stt;
-      if (o.kq === 'XONG') { x.xong = true; dem++; }
-      if (c !== 'ok') { x.loi = true; rung([200, 100, 200, 100, 200]); }        // phải bấm "Đã xem" mới mất
-      if (m) m.tt = o.kq === 'XONG' || o.kq === 'ROI' ? 1 : o.kq === 'UQ' ? 2 : 0;
-      dangGui--; luuCho(); veCho(); chay();
+      try {
+        const r = await QM.goi(P.id, { viec: 'gui', p: P.p, id: x.id, d: x.d });
+        if (r.d) { x.len = true; xongLuot(x, await QM.giai(P.key, r.d)); } else if (r.cho) x.len = true; else if (r.loi) xongLuot(x, r.loi === 'DONG' ? { kq: 'DONG' } : { kq: 'LOI', ly: r.loi }); else await W(800);
+      } catch (e) { await W(1500); }
+      x.gui = false; dangGui--; veCho(); chay();
     })();
   }
+  if (!dangXem && CHO.some(x => x.len && !x.xong && !x.loi)) xemKQ();
+}
+async function xemKQ() {                     // chặng 2
+  dangXem = true;
+  for (; ;) {
+    const L = conCho().filter(x => x.len); if (!L.length) break; await W(500);
+    try {
+      if (tramCu) await Promise.all(L.slice(-4).map(async x => { const r = await QM.goi(P.id, { viec: 'gui', p: P.p, id: x.id, d: x.d }); if (r.d) xongLuot(x, await QM.giai(P.key, r.d)); else if (r.loi === 'DONG') xongLuot(x, { kq: 'DONG' }); }));
+      else {
+        const r = await QM.goi(P.id, { viec: 'xem', p: P.p, ids: L.slice(-50).map(x => x.id) });
+        if (r.loi === 'SAI' || r.loi === 'QUYEN') { tramCu = true; continue; }       // trạm bản 1 chưa có lệnh này
+        if (r.loi === 'DONG') { L.forEach(x => xongLuot(x, { kq: 'DONG' })); continue; }
+        for (const x of L) { if (r.r && r.r[x.id]) xongLuot(x, await QM.giai(P.key, r.r[x.id])); else if (r.mat && r.mat.includes(x.id)) x.len = false; }      // trạm không còn giữ → gửi lại
+        if (L.some(x => !x.len)) { veCho(); chay(); }
+      }
+    } catch (e) { await W(1500); }
+  }
+  dangXem = false;
 }
 async function ghiNgam(o, ma) {
   const tin = await goiTin({ b: 'ghi', ma: 'CD-' + ma }), m = DS.get(ma); if (m) m.tt = 3;
-  CHO.unshift(Object.assign(tin, { ma, stt: o.stt, ten: o.ten, st: 'Đang gửi…' })); luuCho(); veCho(); chay();
+  CHO.unshift(Object.assign(tin, { ma, stt: o.stt, ten: o.ten, t0: Date.now() })); luuCho(); veCho(); chay();
 }
-window.addEventListener('beforeunload', e => { if (CHO.some(x => !x.xong && !x.loi)) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (conCho().some(x => !x.len)) { e.preventDefault(); e.returnValue = ''; } });
 
 async function traCuu(ma) {
   if (tamDung) return; tamDung = true;
@@ -167,26 +194,35 @@ $('tay').onkeydown = e => { if (e.key === 'Enter') $('tim').click(); };
 $('batdau').onclick = async () => {
   if (!$('nv').value.trim()) { $('nv').focus(); return; }
   try { localStorage.setItem('dhd_q_nv', $('nv').value.trim()); } catch (e) { }
-  $('batdau').disabled = true; mo(['quet']); tamDung = false; giuSang(); batCam();
+  $('batdau').disabled = true; giuSang();
+  const L = $('file'), so = await QM.so(MAY), o = await xinPhep(so); if (!o) return;
+  $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); khoa = o.khoa;
+  window.veFile = t => { L.textContent = 'File: ' + (o.file || '') + (khoa ? ' – ĐÃ CHỐT' : '') + ' · ' + t + ' · máy ' + so + ' · v' + VER; };
+  veFile('đang tải danh sách…');
+  // lượt chưa ghi xong lần trước (trang bị đóng giữa chừng) → gửi tiếp, cùng số lượt nên không ghi trùng
+  try { const c = JSON.parse(localStorage.getItem('dhd_q_cho') || 'null'); if (c && c.p === P.p) c.L.forEach(x => CHO.push(Object.assign(x, { ten: 'gửi tiếp lượt cũ', t0: Date.now() }))); } catch (e) { }
+  veCho(); chay();
+  $('kq').innerHTML = ''; mo(['quet']); tamDung = false; batCam();
+  let ly = ''; for (let n = 0; n < 3 && !duDS; n++) try { await taiDS(); } catch (e) { ly = e.message; console.warn(e); }
+  veFile(duDS ? `${DS.size} cổ đông, sẵn sàng` : `KHÔNG tải được danh sách (${ly}), quét sẽ chậm`); capNhat();
 };
+async function xinPhep(so) {                 // chờ bàn check-in bấm "Cho phép" máy này
+  const ve = (c, t) => { $('kq').innerHTML = `<div class="kq ${c}">${t}</div>`; mo(['kq']); };
+  ve('cho', 'Đang kết nối máy tính…');
+  for (; ;) {
+    const o = await hoi(await goiTin({ b: 'chao' }), t => { $('file').textContent = t; }); $('file').textContent = '';
+    if (o.ver && o.ver !== VER && new URLSearchParams(location.search).get('v') !== o.ver) { location.replace('quet.html?v=' + encodeURIComponent(o.ver) + location.hash); return null; }
+    if (o.kq === 'OK') return o;
+    if (o.kq !== 'CHO') { const t = cau(o); ve(t[0], esc(t[1])); return null; }
+    ve('cho', `Mã máy này: <div style="font-size:44px;letter-spacing:6px;text-align:center">${so}</div>Đọc 4 số này cho bàn check-in và chờ bấm <b>Cho phép</b>.`); await W(1500);
+  }
+}
+let MAY = QM.rand(18); try { const t = localStorage.getItem('dhd_q_may'); if (/^[\w-]{16,40}$/.test(t || '')) MAY = t; else localStorage.setItem('dhd_q_may', MAY); } catch (e) { }
 (async () => {
   const m = /^#([\w-]{20,120})\.([\w-]{22})$/.exec(location.hash);
   if (!m || !window.crypto || !crypto.subtle) { mo(['kq']); $('kq').innerHTML = '<div class="kq err">Địa chỉ không đủ mã kết nối. Dùng camera quét lại mã trên máy tính.</div>'; return; }
   try { $('nv').value = localStorage.getItem('dhd_q_nv') || ''; } catch (e) { }
   P = { id: m[1], key: await QM.key(m[2]), p: await QM.phong(m[2]) };
-  const L = $('file'); L.textContent = 'Đang kết nối máy tính…';
-  const ds0 = hoi(await goiTin({ b: 'ds', tu: 0 }), () => { }), o = await hoi(await goiTin({ b: 'chao' }), t => { L.textContent = t; });   // hỏi cùng lúc cho nhanh
-  if (o.kq !== 'OK') { mo(['kq']); const t = cau(o); $('kq').innerHTML = `<div class="kq ${t[0]}">${esc(t[1])}</div>`; L.textContent = ''; return; }
-  // trang trên điện thoại khác phiên bản với add-in → tự tải lại đúng bản
-  if (o.ver && o.ver !== VER && new URLSearchParams(location.search).get('v') !== o.ver) { location.replace('quet.html?v=' + encodeURIComponent(o.ver) + location.hash); return; }
-  $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); khoa = o.khoa;
-  window.veFile = t => { L.textContent = 'File: ' + (o.file || '') + (khoa ? ' – ĐÃ CHỐT' : '') + ' · ' + t + ' · v' + VER; };
-  veFile('đang tải danh sách…');
-  // lượt chưa ghi xong lần trước (trang bị đóng giữa chừng) → gửi tiếp, cùng số lượt nên không ghi trùng
-  try { const c = JSON.parse(localStorage.getItem('dhd_q_cho') || 'null'); if (c && c.p === P.p) c.L.forEach(x => CHO.push(Object.assign(x, { ten: 'gửi tiếp lượt cũ', st: 'Đang gửi…' }))); } catch (e) { }
-  veCho(); chay();
-  let ly = ''; for (let n = 0; n < 3 && !duDS; n++) try { await taiDS(n ? null : ds0); } catch (e) { ly = e.message; console.warn(e); }
-  veFile(duDS ? `${DS.size} cổ đông, sẵn sàng` : `KHÔNG tải được danh sách (${ly}), quét sẽ chậm`); capNhat();
 })();
 </script>
 </body>
