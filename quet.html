@@ -36,12 +36,12 @@ video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; b
   <div class="card" id="kq" hidden aria-live="polite"></div>
   <div class="card" id="cho" hidden aria-live="polite"></div>
 </main>
-<script src="quetma.js?v=1.28.0"></script>
+<script src="quetma.js?v=1.28.1"></script>
 <script>
 'use strict';
 const $ = i => document.getElementById(i), esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const W = ms => new Promise(r => setTimeout(r, ms));
-const VER = '1.28.0';
+const VER = '1.28.1';
 let P = null, dem = 0, luot = 0, cam = null, det = null, tamDung = true, khoa = false, DS = new Map(), SO = new Map(), duDS = false;
 const mo = x => ['vao', 'quet', 'kq'].forEach(i => { $(i).hidden = !x.includes(i); });
 const chuan = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();

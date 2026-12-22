@@ -94,7 +94,7 @@ page('totrinh', {
   renderList() {
     const L = this.list;
     $('ttList').innerHTML = (L.length ? L.map(x => `<div class="item" data-n="${x.n}"><b>Số ${x.n}.</b> ${esc(x.v[1])}
-      <small>${esc(x.v[2])} · ${esc(x.v[4])} ${fmtP(x.v[3], 0)}${num(x.v[5]) ? ' · trừ ' + fmtN(x.v[5], 0) + ' CP' : ''}${x.v[18] ? ' · còn lại = ' + esc(x.v[18]) : ''}${this.chotOn && num(x.v[19]) > 0 ? ' · đã chốt mẫu số' : ''} · ${this.used(x.n)} phiếu đã ghi</small></div>`).join('') : '')
+      <small>${esc(x.v[2])} · ${esc(x.v[4])} ${fmtP(x.v[3], 0)}${num(x.v[5]) ? ' · trừ ' + fmtN(x.v[5], 0) + ' CP' : ''}${x.v[18] ? ' · còn lại = ' + esc(x.v[18]) : ''}${this.chotOn && num(x.v[19]) > 0 ? ' · đã chốt mẫu số' : ''} · ${this.used(x.n)} phiếu đã ghi${num(x.v[3]) < 0.65 && ttGoi65(x.v[1], true).length ? ' · <b>xem lại loại: có thể cần từ 65%</b>' : ''}</small></div>`).join('') : '')
       + (L.length < TT_MAX ? '<button class="btn" id="ttAdd">+ Thêm tờ trình</button>' : '');
     $('ttList').querySelectorAll('.item').forEach(d => d.onclick = () => { this.renderForm(+d.dataset.n); $('ttForm').scrollIntoView(); });
     if ($('ttAdd')) $('ttAdd').onclick = () => { this.renderForm(this.list.length + 1); $('ttForm').scrollIntoView(); };
@@ -111,7 +111,8 @@ page('totrinh', {
     f.innerHTML = `<b>${x ? 'Sửa' : 'Thêm'} tờ trình số ${n}</b>
       <div class="field"><label>Nội dung tờ trình</label><textarea id="ttB" rows="3">${esc(v[1])}</textarea></div>
       <div class="field"><label>Loại nghị quyết</label><select id="ttC">${selOpts(Object.keys(TT_LOAI), v[2])}</select>
-        <span class="hint">Thông thường: TRÊN 50% · Đặc biệt (Điều lệ Đ21.1 – sửa Điều lệ, cơ cấu tổ chức, bán tài sản ≥ 35%…): TỪ 65%</span></div>
+        <span class="hint">Thông thường: TRÊN 50% · Đặc biệt: TỪ 65% (Đ21.1: cổ phần; ngành nghề; cơ cấu quản lý; dự án, bán tài sản ≥ 35%; tổ chức lại, giải thể)</span>
+        <div id="ttGoi" class="banner warn small" hidden></div></div>
       <div class="row"><div class="field" style="flex:1"><label>Tỷ lệ thông qua (%)</label><input id="ttD" type="number" min="0" max="100" step="0.01" value="${v[3] === '' ? '' : +(num(v[3]) * 100).toFixed(4)}"></div>
         <div class="field" style="flex:1"><label>So sánh</label><select id="ttE"><option value=">"${v[4] === '>' ? ' selected' : ''}>&gt; (trên)</option><option value="≥"${v[4] === '≥' ? ' selected' : ''}>≥ (từ … trở lên)</option></select></div></div>
       <div class="field"><label>CP không được biểu quyết nhập thêm – thường để trống</label><span class="hint">Cổ đông có lợi ích liên quan: tích "Không tính" ngay trên phiếu ở màn Kiểm phiếu biểu quyết – mẫu số tự trừ. Ô này chỉ dùng cho CP không có phiếu (nếu Ban kiểm phiếu yêu cầu).</span><input id="ttF" type="number" min="0" step="1" value="${esc(v[5])}"></div>
@@ -122,7 +123,10 @@ page('totrinh', {
       <div class="row"><button class="btn primary" id="ttSave">Lưu tờ trình</button><button class="btn auto" id="ttCancel">Đóng</button>
         ${x && isLast ? '<button class="btn danger auto" id="ttDel">Xóa</button>' : ''}</div>
       ${x && !isLast ? '<div class="small muted">Chỉ xóa được tờ trình cuối cùng (để giữ nguyên số thứ tự và cột phiếu).</div>' : ''}`;
-    $('ttC').onchange = () => { const d = TT_LOAI[$('ttC').value]; $('ttD').value = d[0] === '' ? '' : d[0] * 100; $('ttE').value = d[1]; };
+    $('ttC').onchange = () => { const d = TT_LOAI[$('ttC').value]; $('ttD').value = d[0] === '' ? '' : d[0] * 100; $('ttE').value = d[1]; goi(); };
+    // nhắc khi tên tờ trình có thể thuộc nhóm 65% mà tỷ lệ đang đặt thấp hơn
+    const goi = () => { const g65 = num($('ttD').value) < 65 ? ttGoi65($('ttB').value) : []; $('ttGoi').hidden = !g65.length; $('ttGoi').textContent = g65.length ? `Xem lại loại: có thể cần TỪ 65% – ${g65.join('; ')}.` : ''; };
+    $('ttB').oninput = $('ttD').oninput = goi; goi();
     $('ttSave').onclick = () => this.save(n);
     $('ttCancel').onclick = () => this.renderForm(null);
     if ($('ttDel')) $('ttDel').onclick = () => this.del(n);

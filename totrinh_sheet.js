@@ -6,6 +6,19 @@ const kbqLast = () => CAP.last[SH.KBQ] || R(SH.DK);   // 16 có số dòng bằn
 const TT_COL = n => colLetter(4 + n);   // tờ trình số n → cột trong 16 (1 → F)
 const TT_LAST_COL = TT_COL(TT_MAX);     // AI
 const TT_LOAI = { 'Thông thường': [0.5, '>'], 'Đặc biệt': [0.65, '≥'], 'Khác': ['', '≥'] };
+// Nhóm phải từ 65% (Điều lệ Đ21.1, Đ17, Đ55; LDN Đ148.1). Chỉ NHẮC theo tên tờ trình, không tự đổi loại – người dùng quyết.
+const TT_65 = [
+  [/(phát hành|chào bán).*(cổ phần|cổ phiếu)|loại cổ phần|tổng số cổ phần|(tăng|giảm) vốn|cổ tức bằng cổ phiếu|cổ phiếu thưởng/, 'loại cổ phần, tổng số cổ phần từng loại'],
+  [/ngành,? nghề|lĩnh vực kinh doanh/, 'thay đổi ngành, nghề, lĩnh vực kinh doanh'],
+  [/(cơ cấu|mô hình) (tổ chức|quản lý|quản trị)/, 'thay đổi cơ cấu tổ chức quản lý'],
+  [/dự án|đầu tư|(bán|chuyển nhượng|thanh lý).*tài sản/, 'dự án đầu tư hoặc bán tài sản – nếu giá trị từ 35% tổng tài sản'],
+  [/sáp nhập|hợp nhất (công ty|doanh nghiệp|với)|chia,? tách|(chia|tách) (công ty|doanh nghiệp)|chuyển đổi (công ty|doanh nghiệp|loại hình)|tổ chức lại|giải thể/, 'tổ chức lại, giải thể công ty'],
+  [/gia hạn.*hoạt động/, 'gia hạn hoạt động công ty (Đ55)'],
+  [/cổ phần ưu đãi/, 'quyền của cổ phần ưu đãi (Đ17; thay đổi bất lợi còn cần 75% cổ đông ưu đãi)'],
+  [/(sửa|bổ sung|thay thế).*điều lệ|điều lệ.*(sửa|bổ sung)/, 'sửa Điều lệ – chỉ khi nội dung sửa chạm một mục thuộc nhóm 65%', true]
+];
+// → các mục 65% mà tên tờ trình có thể thuộc về; chac = true: bỏ mục chỉ cần xem lại nội dung (sửa Điều lệ)
+const ttGoi65 = (ten, chac) => { const s = String(ten || '').normalize('NFC').toLowerCase(); return TT_65.filter(x => x[0].test(s) && !(chac && x[2])).map(x => x[1]); };
 const BQ_CODE = { 1: 'Đồng ý', 2: 'Không đồng ý', 3: 'Không ý kiến', X: 'Không hợp lệ', '-': 'Không tính (có lợi ích liên quan)' };
 // v1.13 – tùy chọn ở 15_TO_TRINH!L3:L4 và cột S:U
 const TT_CHOT = ['Có', 'Không'];                                                           // L3: chốt mẫu số lúc biểu quyết (B8)
