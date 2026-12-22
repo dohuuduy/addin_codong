@@ -23,6 +23,7 @@ page('checkin', {
       <div class="seg" id="ciF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa check-in</button><button data-f="da">Đã check-in</button><button data-f="err">Lỗi / cảnh báo</button></div>
       <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span><span class="kbh" tabindex="0" title="Phím tắt&#10;Ô tìm: ↑↓ chọn dòng · Enter mở phiếu · Ctrl+Enter check-in trực tiếp ngay&#10;Trong phiếu: 1/2/3 chọn hình thức · Enter lưu · Esc đóng">⌨ Phím tắt</span></div>
       <div class="ciin small"><b>🖨 Phiếu in:</b> <span id="ciInT"></span><label title="Lưu check-in xong là in ngay các phiếu đã tích (phiếu đã in rồi thì bỏ qua)"><input type="checkbox" id="ciInA"> Tự in khi check-in xong</label><span id="ciInS"></span></div>
+      <details class="card" id="nqBox" ${NQ.on ? 'open' : ''}><summary><b>📱 Check-in bằng điện thoại</b> <span id="nqChip"></span></summary><div id="nqBody" style="margin-top:8px"></div></details>
       <div id="ciList"></div>`;
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();
@@ -51,7 +52,7 @@ page('checkin', {
     $('ciInT').innerHTML = T.map(x => `<label><input type="checkbox" data-l="${x.id}" ${on.includes(x.id) ? 'checked' : ''}> ${esc(x.ten.replace(/^Phiếu /, ''))}</label>`).join(' ');
     $('ciInT').onchange = () => inLS('ci_loai', this.inLoai().join() || '-');
     $('ciInA').checked = inLS('ci_tu') === '1'; $('ciInA').onchange = () => inLS('ci_tu', $('ciInA').checked ? '1' : '0');
-    this.inCho = this.inCho || 0; this.inTT();
+    this.inCho = this.inCho || 0; this.inTT(); nqVe();
     $('ciClose').onclick = () => this.resetForm();
     await capCheck();
     await this.load();
@@ -198,6 +199,7 @@ page('checkin', {
     $('ciDet').onclick = () => showCD(cur.row - 1);          // 02B dòng r ↔ 02_CO_DONG dòng r-1
     $('ciIn').hidden = !(num(cur.cpTD) > 0);
     if (keep) return;
+    this.goc = this.van([cur.e, '', cur.g, '', cur.rc, cur.nmN, cur.idN]);   // dữ liệu lúc mở phiếu – để biết nơi khác vừa sửa
     this.rcd = null; $('ciNm').value = ''; $('ciId').value = ''; $('ciCp').value = cur.g === '' ? '' : cur.g;
     if (cur.ht === HT2) {
       const t = this.data.find(x => x.ma === cur.rc || String(x.stt) === cur.rc);
@@ -248,6 +250,7 @@ page('checkin', {
     if (this.saving) return; this.saving = true;
     try { await this._save(); } finally { this.saving = false; }
   },
+  van: v => [v[0], v[2], v[4], v[5], v[6]].map(x => String(x == null ? '' : x).trim()).join('|'),      // E, G, I, J, K
   async _save() {
     const cur = this.cur, type = this.type;
     if (!cur || !type) return msg('Chọn hình thức 1 / 2 / 3', 'err');
@@ -264,6 +267,12 @@ page('checkin', {
     const sua = !!cur.ht && num(cur.t) > 0;              // đã check-in trước đó → giữ nguyên giờ đến (báo cáo khai mạc 02C lọc theo giờ này)
     const M = type >= 2 ? ($('ciGq').checked ? 'Đã nhận' : 'Chưa nhận') : '';
     try {
+      // đọc lại dòng ngay trước khi ghi: điện thoại / máy khác vừa check-in thì không ghi đè
+      const moi = this.van((await read({ v: [SH.CI, `E${row}:K${row}`] })).v[0]);
+      if (moi !== this.goc) {
+        await this.load(); this.pick(row);
+        return msg(`CHƯA LƯU: ${ten} vừa được check-in ở nơi khác (${this.cur.ht || (this.cur.e !== '' ? 'đã có dữ liệu' : 'đã hủy check-in')}). Xem lại, nếu vẫn muốn sửa thì bấm Lưu lần nữa.`, 'warn');
+      }
       const list = [
         [SH.CI, `E${row}`, [[type]]], [SH.CI, `G${row}`, [[G]]], [SH.CI, `I${row}`, [[I]]], [SH.CI, `J${row}:K${row}`, [[J, K]]],
         [SH.CI, `M${row}`, [[M]]]

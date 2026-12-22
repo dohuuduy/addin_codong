@@ -1,0 +1,125 @@
+/* Nhận check-in từ điện thoại (qua trạm Google) và ghi vào 02B_CHECKIN.
+   Chỉ khung add-in (taskpane) nhận; chỉ MỘT máy nhận tại một thời điểm (máy bật sau cùng).
+   Mỗi cổ đông có một dòng cố định: trước khi ghi luôn đọc lại dòng đó, đã có dữ liệu thì không ghi đè. */
+'use strict';
+const NQ = { on: false, h: QM.rand(12), st: '', cl: '', log: [], done: new Map(), thu: new Map(), n: 0 };
+const nqCfg = () => { try { return JSON.parse(lsGet('dhd_quet', '{}')) || {}; } catch (e) { return {}; } };
+const nqSet = o => lsSet('dhd_quet', JSON.stringify(o));
+const nqLink = c => location.origin + location.pathname.replace(/[^/]*$/, '') + `quet.html#${c.id}.${c.k}`;
+
+async function nqDoc() {                    // đọc mới từ Excel mỗi lần, không dùng dữ liệu đang hiện trên màn hình
+  const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], k: [SH.TT, 'B45'], c: [SH.TT, 'B4'] });
+  return { khoa: r.k[0][0] === 'ĐÃ CHỐT', cty: r.c[0][0], rows: r.d.map((v, i) => ({ row: 6 + i, v })).filter(x => String(x.v[1]).trim()) };
+}
+function nqTim(rows, q) {                   // CD-<mã> từ thư mời, hoặc gõ tay: 1–4 số = STT, dài hơn = mã CĐ
+  const s = norm(q), c = mvScan(s);
+  if (c) return c.loai === 'cd' ? rows.find(x => norm(x.v[1]) === c.ma) : null;
+  if (/^\d{1,4}$/.test(s)) return rows.find(x => num(x.v[0]) === +s);
+  return rows.find(x => norm(x.v[1]) === s);
+}
+const nqDa = v => String(v[4]) !== '' || num(v[7]) > 0;
+function nqTT(x) {
+  const v = x.v, o = { stt: v[0], ten: v[2], cp: fmtN(v[3], 0), kq: 'CHUA' };
+  const tt = num(v[4]) === 1 || v[5] === HT1;
+  if (nqDa(v)) Object.assign(o, { kq: tt ? 'ROI' : 'UQ', ht: String(v[5]), nhan: tt ? '' : String(v[11] || ''), luc: isNum(v[13]) && v[13] ? fmtDT(v[13]) : '', boi: String(v[14] || '') });
+  return o;
+}
+// một lượt từ điện thoại → kết quả gửi về
+async function nqXuLy(m) {
+  const d = await nqDoc();
+  if (m.b === 'chao') return { kq: 'OK', cty: d.cty, file: fileName(docUrl()), khoa: d.khoa };
+  const c = mvScan(m.ma);
+  if (c && c.loai !== 'cd') return { kq: 'PHIEU' };
+  const x = nqTim(d.rows, m.ma); if (!x) return { kq: 'KHONG' };
+  const o = nqTT(x); if (m.b !== 'ghi' || o.kq !== 'CHUA') return o;
+  if (d.khoa) return Object.assign(o, { kq: 'CHOT' });
+  const nv = String(m.nv || '').trim().slice(0, 60), r = x.row;
+  if (!nv) return Object.assign(o, { kq: 'LOI', ly: 'Chưa nhập tên nhân viên' });
+  await write([[SH.CI, `E${r}`, [[1]]], [SH.CI, `G${r}`, [['']]], [SH.CI, `I${r}:K${r}`, [['', '', '']]], [SH.CI, `M${r}:O${r}`, [['', nowSerial(), nv + ' (điện thoại)']]]]);
+  const b = (await read({ v: [SH.CI, `A${r}:P${r}`] })).v[0], kt = String(b[15] || '');
+  NQ.n++; NQ.log.unshift(`${b[0]}. ${b[2]} – ${nv} ${fmtDT(b[13]).slice(-5)}`); NQ.log.length = Math.min(NQ.log.length, 5);
+  if (inLS('ci_tu') === '1' && !kt.startsWith('LỖI')) {   // "Tự in khi check-in xong" ở màn Check-in
+    const L = (inLS('ci_loai') || inTypes().filter(t => t.id !== 'thumoi').map(t => t.id).join()).split(',').filter(l => inTypes().some(t => t.id === l));
+    if (L.length) inXep(() => inNhanh(b[1], L, true)).then(k => { if (k.loi.length) msg(`In phiếu ${b[0]}. ${b[2]}: ${k.loi.join(' · ')}`, 'err'); }, fail);
+  }
+  return Object.assign(o, { kq: 'XONG', kt });
+}
+
+function nqBao(t, c) { NQ.st = t; NQ.cl = c || 'ok'; nqVe(); }
+async function nqVong() {                   // vòng nhận: lấy lượt chờ → ghi Excel → trả kết quả
+  const w = ms => new Promise(r => setTimeout(r, ms)), my = NQ.vong = {}; let kq = [], loi = 0;
+  while (NQ.on && NQ.vong === my) {
+    try {
+      const r = await QM.goi(NQ.c.id, { viec: 'lay', p: NQ.p, a: NQ.c.a, h: NQ.h, kq });
+      if (!NQ.on || NQ.vong !== my) return;
+      if (r.ban) { await w(1000); continue; }
+      if (r.loi === 'MAYKHAC') { NQ.on = false; nqBao('Đã dừng: máy hoặc cửa sổ Excel khác vừa bật nhận check-in.', 'err'); return; }
+      if (r.loi === 'DONG') { await QM.goi(NQ.c.id, { viec: 'mo', p: NQ.p, a: NQ.c.a, h: NQ.h }); continue; }
+      if (r.loi) throw new Error('Trạm từ chối: ' + r.loi);
+      loi = 0; kq = []; let cho = 0;
+      for (const x of r.q || []) {
+        let o = NQ.done.get(x.id);
+        if (!o) {
+          let m; try { m = await QM.giai(NQ.key, x.d); } catch (e) { m = null; }
+          if (!m) o = { kq: 'LOI', ly: 'Tin không hợp lệ' };
+          else try { o = await nqXuLy(m); }
+          catch (e) {                       // Excel bận (đang gõ dở trong ô…) → để lượt chờ, thử lại
+            const n = (NQ.thu.get(x.id) || 0) + 1; NQ.thu.set(x.id, n); console.warn('nqXuLy', e); cho++;
+            if (n < 20) continue;
+            o = { kq: 'LOI', ly: e.message };
+          }
+          NQ.done.set(x.id, o); if (NQ.done.size > 500) NQ.done.delete(NQ.done.keys().next().value);
+        }
+        kq.push({ id: x.id, d: await QM.ma(NQ.key, o) });
+      }
+      nqBao(cho ? 'Excel đang bận (có ô đang gõ dở?) – sẽ thử lại…' : `Đang nhận · ${NQ.n} CĐ đã check-in bằng điện thoại`, cho ? 'warn' : 'ok');
+      if (!kq.length) await w(cho ? 1500 : 2000);
+    } catch (e) { loi++; nqBao(`Mất kết nối trạm (${e.message}) – đang thử lại…`, 'err'); await w(Math.min(15000, 2000 * loi)); }
+  }
+}
+async function nqBat(moi) {
+  const c = nqCfg(); if (!c.id) return msg('Dán địa chỉ trạm Google trước.', 'err');
+  if (moi || !c.k) { c.k = QM.rand(16); c.a = QM.rand(24); nqSet(c); }
+  NQ.c = c; NQ.key = await QM.key(c.k); NQ.p = await QM.phong(c.k);
+  const r = await QM.goi(c.id, { viec: 'mo', p: NQ.p, a: c.a, h: NQ.h });
+  if (!r.ok) throw new Error('Trạm không nhận: ' + (r.loi || 'bận, thử lại'));
+  NQ.on = true; nqBao('Đang nhận…'); nqVong();
+}
+async function nqTat() {                    // dừng hẳn: hủy cả mã kết nối, điện thoại cũ không dùng được nữa
+  const c = NQ.c || nqCfg(); NQ.on = false; NQ.st = ''; nqSet({ id: c.id });
+  if (NQ.p) try { await QM.goi(c.id, { viec: 'dong', p: NQ.p, a: c.a }); } catch (e) { console.warn('nqTat', e); }
+  nqVe();
+}
+
+// ---------- khung điều khiển ở màn Check-in ----------
+function nqVe() {
+  const el = $('nqBody'); if (!el) return;
+  $('nqChip').innerHTML = NQ.st ? `<span class="chip ${NQ.cl}">${esc(NQ.st)}</span>` : '';
+  const c = nqCfg(), khung = [NQ.on, c.id, c.k].join(); if (el.dataset.k === khung) { if ($('nqLog')) $('nqLog').textContent = NQ.log.join('\n'); return; }
+  el.dataset.k = khung;
+  if (WIN) { el.innerHTML = '<div class="small">Bật nhận check-in ở <b>khung add-in</b> trong Excel (màn Check-in), không phải ở cửa sổ lớn. Dữ liệu vẫn hiện ở đây.</div>'; return; }
+  if (!c.id) {
+    el.innerHTML = `<div class="field"><label>Địa chỉ trạm Google (kết thúc bằng /exec) – xem HUONG_DAN_TRAM_GOOGLE.md</label><input id="nqU" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off"></div><button class="btn blue auto" id="nqS">Kiểm tra và lưu</button>`;
+    $('nqS').onclick = () => busy($('nqS'), 'Đang kiểm tra…', async () => {
+      const id = QM.id($('nqU').value); if (!id) return msg('Địa chỉ không đúng: phải có dạng https://script.google.com/macros/s/…/exec', 'err');
+      try { const r = await (await fetch(QM.url(id))).json(); if (r.tram !== 'DHD') throw new Error('không phải trạm DHD'); nqSet({ id }); msg('Trạm hoạt động tốt.', 'ok'); setTimeout(nqVe, 0); }
+      catch (e) { msg('Không kết nối được trạm: ' + e.message + '. Kiểm tra mục "Who has access" phải là Anyone.', 'err'); }
+    });
+    return;
+  }
+  if (!NQ.on) {
+    el.innerHTML = `<div class="small">File đang mở: <b>${esc(fileName(docUrl()) || '(chưa lưu)')}</b>. Check-in từ điện thoại sẽ ghi vào file này.</div>
+      <div class="row" style="margin-top:6px"><button class="btn blue auto" id="nqB">${c.k ? 'Nhận tiếp' : 'Bắt đầu nhận'}</button>${c.k ? '<button class="btn auto" id="nqM">Tạo mã kết nối mới</button>' : ''}<button class="btn auto" id="nqD">Đổi trạm</button></div>`;
+    const run = (b, moi) => busy(b, 'Đang kết nối…', async () => { try { await nqBat(moi); } catch (e) { msg('Không bật được: ' + e.message, 'err'); } });
+    $('nqB').onclick = () => { if (requireUnlocked()) run($('nqB'), false); };
+    if ($('nqM')) $('nqM').onclick = () => { if (requireUnlocked()) run($('nqM'), true); };
+    $('nqD').onclick = () => { nqSet({}); nqVe(); };
+    return;
+  }
+  const u = nqLink(c);
+  el.innerHTML = `<div class="row" style="align-items:flex-start;gap:12px"><img id="nqQ" alt="Mã kết nối" style="width:190px;height:190px;flex:0 0 auto;border:1px solid var(--line)" src="data:image/png;base64,${mvAnh('qr', u).b64}">
+      <div class="small" style="flex:1"><b>Dùng camera điện thoại quét mã này</b> để mở trang check-in. Chỉ đưa cho nhân viên check-in: ai có mã đều check-in được.<br><br>Ghi vào file: <b>${esc(fileName(docUrl()) || '(chưa lưu)')}</b><pre id="nqLog" class="small" style="white-space:pre-wrap;margin:6px 0">${esc(NQ.log.join('\n'))}</pre></div></div>
+    <div class="row" style="margin-top:6px"><button class="btn auto" id="nqC">Chép địa chỉ</button><button class="btn danger auto" id="nqT">Dừng và hủy mã</button></div>`;
+  $('nqC').onclick = () => { const a = document.createElement('textarea'); a.value = u; document.body.appendChild(a); a.select(); const ok = document.execCommand('copy'); a.remove(); msg(ok ? 'Đã chép địa chỉ – chỉ gửi cho nhân viên check-in.' : 'Không chép được.', ok ? 'ok' : 'err'); };
+  $('nqT').onclick = () => { if (confirm2($('nqT'), 'Bấm lại để dừng')) nqTat(); };
+}

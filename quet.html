@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Check-in ĐHĐCĐ</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 17px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; background: #F3F6FA; color: #0F172A; }
+header { background: #12305C; color: #fff; padding: 10px 14px; }
+header b { display: block; font-size: 18px; } header small { opacity: .85; word-break: break-all; }
+main { max-width: 560px; margin: 0 auto; padding: 12px; }
+.card { background: #fff; border: 1px solid #D9E1EC; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+button { font: inherit; font-weight: 600; width: 100%; min-height: 52px; border-radius: 10px; border: 1px solid #C3CEDD; background: #fff; color: #0F172A; margin-top: 10px; }
+button.p { background: #15803D; border-color: #15803D; color: #fff; font-size: 19px; } button.b { background: #1D4ED8; border-color: #1D4ED8; color: #fff; }
+button:disabled { opacity: .5; }
+input { font: inherit; width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid #C3CEDD; border-radius: 10px; }
+video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; background: #000; display: block; }
+.ten { font-size: 25px; font-weight: 700; line-height: 1.25; margin: 4px 0; }
+.kq { border-radius: 10px; padding: 12px; font-weight: 600; margin-top: 8px; } .ok { background: #DCFCE7; color: #14532D; } .warn { background: #FEF3C7; color: #78350F; } .err { background: #FEE2E2; color: #7F1D1D; } .cho { background: #E0E7FF; color: #1E1B4B; }
+.mt { color: #55637A; font-size: 15px; } .row { display: flex; gap: 8px; } .row > * { flex: 1; } .row button { margin: 0; flex: 0 0 90px; min-height: 48px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header><b id="cty">Check-in ĐHĐCĐ</b><small id="file"></small></header>
+<main>
+  <div class="card" id="vao"><label for="nv">Tên nhân viên check-in</label><input id="nv" autocomplete="name" maxlength="60"><button class="b" id="batdau">Bắt đầu quét</button></div>
+  <div class="card" id="quet" hidden>
+    <video id="v" playsinline muted></video><div class="mt" id="camtt" style="margin:6px 0">Đưa mã QR trên thư mời vào khung hình</div>
+    <div class="row"><input id="tay" inputmode="numeric" placeholder="Hoặc gõ STT / mã cổ đông" autocomplete="off"><button id="tim">Tìm</button></div>
+  </div>
+  <div class="card" id="kq" hidden aria-live="polite"></div>
+  <div class="mt" id="dem"></div>
+</main>
+<script src="quetma.js?v=1.23.0"></script>
+<script>
+'use strict';
+const $ = i => document.getElementById(i), esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const W = ms => new Promise(r => setTimeout(r, ms));
+let P = null, dem = 0, dangHoi = 0, cam = null, det = null, tamDung = true;
+const mo = x => ['vao', 'quet', 'kq'].forEach(i => { $(i).hidden = !x.includes(i); });
+
+// gửi 1 lượt và chờ add-in trả lời; gửi lại cùng số lượt nên không bao giờ ghi hai lần
+async function hoi(o, bao) {
+  const id = QM.rand(12), d = await QM.ma(P.key, Object.assign({ nv: $('nv').value.trim() }, o)), my = ++dangHoi, t0 = Date.now();
+  for (let n = 0; ; n++) {
+    if (my !== dangHoi) return null;
+    let r; try { r = await QM.goi(P.id, { viec: 'gui', p: P.p, id, d }); } catch (e) { bao('Mạng yếu – đang gửi lại…'); await W(2000); continue; }
+    if (my !== dangHoi) return null;
+    if (r.d) return QM.giai(P.key, r.d);
+    if (r.loi === 'DONG') return { kq: 'DONG' };
+    if (r.loi) return { kq: 'LOI', ly: r.loi };
+    bao(r.may > 25 ? 'Máy tính chưa phản hồi – kiểm tra khung add-in trong Excel còn mở không. Đang chờ…' : Date.now() - t0 > 6000 ? 'Đang chờ Excel ghi…' : 'Đang hỏi máy tính…');
+    await W(1000);
+  }
+}
+const TB = { KHONG: ['err', 'Mã này không có trong danh sách cổ đông'], PHIEU: ['err', 'Đây là mã trên PHIẾU, không phải thư mời'], CHOT: ['err', 'Đại hội đã chốt số liệu – không check-in được nữa'], DONG: ['err', 'Mã kết nối đã hết hiệu lực. Quét lại mã kết nối trên máy tính.'] };
+const nutTiep = '<button class="b" id="tiep">Quét người tiếp theo</button>';
+const tiep = () => { dangHoi++; $('kq').innerHTML = ''; $('tay').value = ''; mo(['quet']); tamDung = false; if (cam) $('v').play().catch(() => { }); };
+function the(o) { return `<div class="mt">STT ${esc(o.stt)}</div><div class="ten">${esc(o.ten)}</div><div>${esc(o.cp)} cổ phần</div>`; }
+function ra(c, t, o) { $('kq').innerHTML = (o && o.ten ? the(o) : '') + `<div class="kq ${c}">${esc(t)}</div>` + nutTiep; mo(['kq']); $('tiep').onclick = tiep; if (navigator.vibrate) navigator.vibrate(c === 'ok' ? 80 : [120, 80, 120]); }
+function xem(o) {
+  if (o.kq === 'ROI') return ra('warn', `Đã check-in trước đó${o.luc ? ' lúc ' + o.luc : ''}${o.boi ? ' – ' + o.boi : ''}`, o);
+  if (o.kq === 'UQ') return ra('warn', `Đã khai ủy quyền${o.nhan ? ' cho ' + o.nhan : ''} – mời ra bàn check-in`, o);
+  if (o.kq === 'XONG') { dem++; $('dem').textContent = `Điện thoại này đã check-in ${dem} cổ đông`; return ra(/^(LỖI|CẢNH)/.test(o.kt || '') ? 'warn' : 'ok', 'Đã check-in' + (/^(LỖI|CẢNH)/.test(o.kt || '') ? ' – ' + o.kt : ''), o); }
+  const t = TB[o.kq] || ['err', 'Lỗi: ' + (o.ly || o.kq)]; ra(t[0], t[1], o);
+}
+async function traCuu(ma) {
+  if (tamDung) return; tamDung = true; mo(['kq']);
+  const bao = t => { $('kq').innerHTML = `<div class="kq cho">${esc(t)}</div><button id="huy">Hủy</button>`; $('huy').onclick = tiep; };
+  bao('Đang tìm…'); const o = await hoi({ b: 'tim', ma }, bao); if (!o) return;
+  if (o.kq !== 'CHUA') return xem(o);
+  $('kq').innerHTML = the(o) + '<div class="kq cho">Đối chiếu CCCD với tên cổ đông</div><button class="p" id="dung">Đúng người – Check-in</button><button id="sai">Không đúng / quay lại</button>'; if (navigator.vibrate) navigator.vibrate(50);
+  $('sai').onclick = tiep;
+  $('dung').onclick = async () => {
+    const b2 = t => { $('kq').innerHTML = the(o) + `<div class="kq cho">${esc(t)}</div>`; };       // đã bấm ghi thì phải chờ kết quả, không cho bỏ ngang
+    b2('Đang ghi…'); const k = await hoi({ b: 'ghi', ma }, b2); if (k) xem(k);
+  };
+}
+// ---------- camera ----------
+async function taoDoc() {
+  if ('BarcodeDetector' in window) { try { if ((await BarcodeDetector.getSupportedFormats()).includes('qr_code')) { const b = new BarcodeDetector({ formats: ['qr_code'] }); return async v => { const r = await b.detect(v); return r[0] && r[0].rawValue; }; } } catch (e) { } }
+  throw new Error('trình duyệt này không có sẵn bộ đọc mã QR (iPhone) – dùng điện thoại Android với Chrome');
+}
+async function batCam() {
+  try {
+    if (!navigator.mediaDevices) throw new Error('trình duyệt không cho dùng camera – mở bằng Safari hoặc Chrome');
+    det = await taoDoc();
+    cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+    $('v').srcObject = cam; await $('v').play(); vong();
+  } catch (e) { $('camtt').textContent = 'Không mở được camera: ' + (e.name === 'NotAllowedError' ? 'bạn chưa cho phép dùng camera' : e.message) + '. Có thể gõ STT bên dưới.'; }
+}
+async function vong() {
+  for (; ;) { await W(180); if (tamDung || document.hidden || $('v').readyState < 2) continue; let t; try { t = await det($('v')); } catch (e) { continue; } if (t && !tamDung) traCuu(t.trim().slice(0, 100)); }
+}
+const giuSang = async () => { try { if (navigator.wakeLock && !document.hidden) await navigator.wakeLock.request('screen'); } catch (e) { } };
+document.addEventListener('visibilitychange', () => { giuSang(); if (!document.hidden && cam && !tamDung) $('v').play().catch(() => { }); });
+
+$('tim').onclick = () => { const t = $('tay').value.trim(); if (t) traCuu(t); };
+$('tay').onkeydown = e => { if (e.key === 'Enter') $('tim').click(); };
+$('batdau').onclick = async () => {
+  if (!$('nv').value.trim()) { $('nv').focus(); return; }
+  try { localStorage.setItem('dhd_q_nv', $('nv').value.trim()); } catch (e) { }
+  $('batdau').disabled = true; mo(['quet']); tamDung = false; giuSang(); batCam();
+};
+(async () => {
+  const m = /^#([\w-]{20,120})\.([\w-]{22})$/.exec(location.hash);
+  if (!m || !window.crypto || !crypto.subtle) { mo(['kq']); $('kq').innerHTML = '<div class="kq err">Địa chỉ không đủ mã kết nối. Dùng camera quét lại mã trên máy tính.</div>'; return; }
+  try { $('nv').value = localStorage.getItem('dhd_q_nv') || ''; } catch (e) { }
+  P = { id: m[1], key: await QM.key(m[2]), p: await QM.phong(m[2]) };
+  $('file').textContent = 'Đang kết nối máy tính…';
+  const o = await hoi({ b: 'chao' }, t => { $('file').textContent = t; }); if (!o) return;
+  if (o.kq !== 'OK') { mo(['kq']); const t = TB[o.kq] || ['err', o.ly || o.kq]; $('kq').innerHTML = `<div class="kq ${t[0]}">${esc(t[1])}</div>`; $('file').textContent = ''; return; }
+  $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); $('file').textContent = 'File: ' + (o.file || '') + (o.khoa ? ' – ĐÃ CHỐT' : '');
+})();
+</script>
+</body>
+</html>

@@ -11,8 +11,10 @@ function mvScan(v) {
   return /^\d+$/.test(m[2]) ? { loai, n: +m[2], ma: m[2] } : null;
 }
 
-// ---------- QR: chế độ byte, mức sửa lỗi M, phiên bản 1–5 (tối đa 84 ký tự) ----------
-const QR_V = [null, [16, 10, 1, 0], [28, 16, 1, 18], [44, 26, 1, 22], [32, 18, 2, 26], [43, 24, 2, 30]];   // [byte dữ liệu/khối, byte sửa lỗi/khối, số khối, tâm ô canh]
+// ---------- QR: chế độ byte, mức sửa lỗi M, phiên bản 1–9 (tối đa 180 ký tự) ----------
+// [byte dữ liệu/khối, byte sửa lỗi/khối, số khối, tâm các ô canh, số khối cuối dài hơn 1 byte]
+const QR_V = [null, [16, 10, 1, [], 0], [28, 16, 1, [6, 18], 0], [44, 26, 1, [6, 22], 0], [32, 18, 2, [6, 26], 0], [43, 24, 2, [6, 30], 0],
+  [27, 16, 4, [6, 34], 0], [31, 18, 4, [6, 22, 38], 0], [38, 22, 4, [6, 24, 42], 2], [36, 22, 5, [6, 26, 46], 2]];
 const QR_EXP = [], QR_LOG = [];
 for (let i = 0, x = 1; i < 255; i++) { QR_EXP[i] = x; QR_LOG[x] = i; x <<= 1; if (x & 256) x ^= 0x11d; }
 const qrMul = (a, b) => a && b ? QR_EXP[(QR_LOG[a] + QR_LOG[b]) % 255] : 0;
@@ -25,23 +27,29 @@ function qrEcc(data, n) {
 }
 function qrMatrix(text) {
   const B = [...text].map(c => c.charCodeAt(0));
-  let v = 1; while (v <= 5 && B.length > QR_V[v][0] * QR_V[v][2] - 2) v++;
-  if (v > 5) throw new Error('Nội dung mã QR quá dài: ' + text);
-  const [nd, ne, nb, al] = QR_V[v], tot = nd * nb, N = 17 + 4 * v;
+  const sz = x => QR_V[x][0] * QR_V[x][2] + QR_V[x][4];
+  let v = 1; while (v <= 9 && B.length > sz(v) - 2) v++;
+  if (v > 9) throw new Error('Nội dung mã QR quá dài: ' + text);
+  const [nd, ne, nb, al, dai] = QR_V[v], tot = sz(v), N = 17 + 4 * v;
   // dữ liệu: 0100 + độ dài 8 bit + nội dung + 0000, đệm EC/11
   const bits = []; const put = (x, k) => { for (let i = k - 1; i >= 0; i--) bits.push(x >> i & 1); };
   put(4, 4); put(B.length, 8); B.forEach(b => put(b, 8)); put(0, 4);
   const D = []; for (let i = 0; i < bits.length; i += 8) D.push(parseInt(bits.slice(i, i + 8).join('').padEnd(8, '0'), 2));
   for (let i = 0; D.length < tot; i++) D.push(i % 2 ? 0x11 : 0xEC);
-  const bl = Array.from({ length: nb }, (_, i) => D.slice(i * nd, (i + 1) * nd)), ec = bl.map(b => qrEcc(b, ne)), all = [];
-  for (let i = 0; i < nd; i++) bl.forEach(b => all.push(b[i]));
+  let vt = 0; const bl = Array.from({ length: nb }, (_, i) => { const n = nd + (i >= nb - dai ? 1 : 0); vt += n; return D.slice(vt - n, vt); }), ec = bl.map(b => qrEcc(b, ne)), all = [];
+  for (let i = 0; i <= nd; i++) bl.forEach(b => { if (i < b.length) all.push(b[i]); });
   for (let i = 0; i < ne; i++) ec.forEach(b => all.push(b[i]));
   // khung cố định
   const M = Array.from({ length: N }, () => new Array(N).fill(0)), F = Array.from({ length: N }, () => new Array(N).fill(false));
   const set = (r, c, x) => { if (r >= 0 && c >= 0 && r < N && c < N) { M[r][c] = x ? 1 : 0; F[r][c] = true; } };
   for (let i = 0; i < N; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
   [[3, 3], [3, N - 4], [N - 4, 3]].forEach(([r, c]) => { for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) { const d = Math.max(Math.abs(i), Math.abs(j)); set(r + i, c + j, d !== 2 && d !== 4); } });
-  if (al) for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) set(al + i, al + j, Math.max(Math.abs(i), Math.abs(j)) !== 1);
+  const e6 = N - 7;
+  al.forEach(r => al.forEach(c => { if ((r === 6 && c === 6) || (r === 6 && c === e6) || (r === e6 && c === 6)) return; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) set(r + i, c + j, Math.max(Math.abs(i), Math.abs(j)) !== 1); }));
+  if (v >= 7) {                                        // thông tin phiên bản
+    let r = v; for (let i = 0; i < 12; i++) r = r << 1 ^ (r >> 11) * 0x1f25; const b = v << 12 | r;
+    for (let i = 0; i < 18; i++) { const x = N - 11 + i % 3, y = Math.floor(i / 3), t = b >> i & 1; set(y, x, t); set(x, y, t); }
+  }
   const fmt = (Q, mask) => {                           // thông tin định dạng: mức M (00) + mặt nạ
     let d = mask, r = d; for (let i = 0; i < 10; i++) r = r << 1 ^ (r >> 9) * 0x537;
     const f = (d << 10 | r) ^ 0x5412, b = i => f >> i & 1, w = (y, x, k) => { Q[y][x] = b(k); F[y][x] = true; };
