@@ -82,21 +82,32 @@ async function scanUnlocked(names) {
 async function hardLock(pw) {
   if (!pw) throw new Error('Chưa có mật khẩu khóa.');
   const names = await lockSheets();
-  let info = KHOA();
-  // quét lại nếu chưa có bản đồ hoặc file có thêm sheet mới (VD 15/16 tờ trình)
-  if (!info || !info.map || names.some(n => !(n in info.map))) { const s = await scanUnlocked(names); info = { map: s.map, opts: s.opts }; }
-  info.sheets = names;
+  // luôn quét lại ô nhập: từ lần chốt trước có thể đã thêm sheet, mở rộng số dòng, thêm ô mới
+  const s = await scanUnlocked(names), info = { map: s.map, opts: s.opts, sheets: names };
   // ghi bản đồ ô nhập trước – nếu khóa giữa chừng bị lỗi vẫn mở lại được
   await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
-  await Excel.run(async ctx => {
-    for (const n of names) {
-      const ws = ctx.workbook.worksheets.getItem(n);
-      ws.protection.unprotect();
-      (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
-      ws.protection.protect(info.opts[n] || {}, pw);
-    }
-    await ctx.sync();
-  });
+  try {
+    await Excel.run(async ctx => {
+      for (const n of names) {
+        const ws = ctx.workbook.worksheets.getItem(n);
+        ws.protection.unprotect();
+        (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
+        ws.protection.protect(info.opts[n] || {}, pw);
+      }
+      await ctx.sync();
+    });
+  } catch (e) {                                    // hỏng giữa chừng → trả từng sheet về như trước khi khóa
+    for (const n of names) for (const p of [pw, '']) try {
+      await Excel.run(async ctx => {
+        const ws = ctx.workbook.worksheets.getItem(n); ws.protection.unprotect(p); await ctx.sync();
+        (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
+        if (info.opts[n]) ws.protection.protect(info.opts[n]);
+        await ctx.sync();
+      });
+      break;
+    } catch (x) { console.warn('hoàn tác khóa', n, x); }
+    throw e;
+  }
   await sset({ dhd_khoa: Object.assign({}, info, { on: true, luc: nowSerial(), boi: S.user }) });
 }
 // beforeProtect(ctx) chạy khi các sheet đang mở bảo vệ (để xóa / ghi dữ liệu)
@@ -118,9 +129,11 @@ async function hardUnlock(pw, beforeProtect) {
       (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
     }
     await ctx.sync();
-    if (beforeProtect) { await beforeProtect(ctx); await ctx.sync(); }
-    for (const n of names) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
-    await ctx.sync();
+    try { if (beforeProtect) { await beforeProtect(ctx); await ctx.sync(); } }
+    finally {                                      // lỗi giữa chừng vẫn bảo vệ lại các sheet
+      for (const n of names) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
+      await ctx.sync();
+    }
   });
   await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
 }
@@ -148,8 +161,29 @@ function getFileBytes() {
 }
 const tsName = (d = new Date()) => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
 const kyName = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').replace(/[^A-Za-z0-9-]+/g, '_').replace(/^_|_$/g, '');
-// Tên bản sao: DHCD_<mã kỳ>_v<phiên bản>_<NHÃN>_<yyyymmdd_hhmm>.xlsx
-function tenBanSao(ma, ver, nhan) { return `DHCD_${kyName(ma) || 'KY'}_v${ver}_${nhan}_${tsName()}.xlsx`; }
+// Tên bản sao: DHCD_<mã kỳ>_v<phiên bản>_<NHÃN>_<yyyymmdd_hhmm> + đuôi của file đang mở (.xlsm nếu có macro)
+const duoiFile = () => (/\.(xlsm|xlsb)$/i.exec(fileName(docUrl())) || ['.xlsx'])[0].toLowerCase();
+function tenBanSao(ma, ver, nhan) { return `DHCD_${kyName(ma) || 'KY'}_v${ver}_${nhan}_${tsName()}${duoiFile()}`; }
+// Loại thật của file theo [Content_Types].xml trong gói zip: file có macro mà mang đuôi .xlsx thì Excel không mở được
+async function duoiThat(b) {
+  try {
+    const v = new DataView(b.buffer, b.byteOffset, b.length); let e = b.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) return null;
+    let p = v.getUint32(e + 16, true);
+    for (let i = v.getUint16(e + 10, true); i > 0 && v.getUint32(p, true) === 0x02014b50; i--) {
+      const nl = v.getUint16(p + 28, true), ten = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+      if (ten === '[Content_Types].xml') {
+        const o = v.getUint32(p + 42, true), d = o + 30 + v.getUint16(o + 26, true) + v.getUint16(o + 28, true), z = b.subarray(d, d + v.getUint32(p + 20, true));
+        const t = v.getUint16(p + 10, true) === 0 ? new TextDecoder().decode(z) : await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        return /macroEnabled/i.test(t) ? '.xlsm' : /sheet\.binary/i.test(t) ? '.xlsb' : '.xlsx';
+      }
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+  } catch (e) { console.warn('duoiThat', e); }
+  return null;
+}
+const MIME_X = { '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12', '.xlsb': 'application/vnd.ms-excel.sheet.binary.macroEnabled.12', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 
 /* Tải bản sao file về máy (thư mục Downloads). Bản sao mang dấu "bản lưu" trong settings
    để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó. */
@@ -159,18 +193,11 @@ async function taiBanSao(name, info) {
   await sset({ dhd_banluu: Object.assign({ ten: name, luc: nowSerial(), ky: k.ma || '', goc: fileName(docUrl()) }, info || {}) });
   let bytes;
   try { bytes = await getFileBytes(); } finally { await sset({ dhd_banluu: null }); }
-  saveBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+  const dt = await duoiThat(bytes) || (/\.xls\w$/i.exec(name) || ['.xlsx'])[0]; name = name.replace(/\.xls\w$/i, '') + dt;
+  saveBlob(new Blob([bytes], { type: MIME_X[dt] }), name);
   const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: S.user || '', size: bytes.length }]).slice(-50);
   await sset({ dhd_ky: Object.assign({}, KY() || {}, { banSao: ds }) });
-  return bytes.length;
-}
-
-// Mở bản sao của file hiện tại ở cửa sổ Excel mới (để khởi tạo kỳ mới)
-async function taoFileKyMoi() {
-  if (WIN) return brCall({ op: 'fn', name: 'taoFileKyMoi', args: [], user: S.user });
-  const bytes = await getFileBytes();
-  let bin = ''; for (let j = 0; j < bytes.length; j += 32768) bin += String.fromCharCode.apply(null, bytes.subarray(j, j + 32768));
-  await Excel.createWorkbook(btoa(bin));
+  return { n: bytes.length, ten: name, macro: dt !== '.xlsx' };
 }
 
 async function tomTatKy() {
@@ -180,6 +207,8 @@ async function tomTatKy() {
   let toTrinh = [];
   try {
     const ex = await sheetsExist([SH.TTR]);
+    if (S.bau === 'none' || S.bau === 'bks') r.h = [];        // kỳ không bầu: không lấy ứng viên còn sót từ kỳ trước
+    if (S.bau === 'none' || S.bau === 'hdqt') r.b = [];
     if (ex[SH.TTR]) toTrinh = (await read({ t: [SH.TTR, 'A6:R35'] })).t.filter(v => v[1] !== '').map(v => ({ so: v[0], nd: v[1], dy: v[8], kq: v[17] }));
   } catch (e) { }
   return {

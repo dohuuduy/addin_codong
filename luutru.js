@@ -18,7 +18,8 @@ async function ltRows(ma, ten, luc, boi, withDuHop) {
   const T = k => r.tt[k - 4][0], ngay = T(5);
   const row = (phan, stt, mmm, nd, pl, s1, t1, s2, t2, s3, t3, s4, kq) => [ma, ten, ngay, phan, stt, mmm, nd, pl, s1, t1, s2, t2, s3, t3, s4, kq, luc, boi].map(v => v == null ? '' : v);
   const out = [row('TỔNG QUAN', '', '', [T(4), T(17)].filter(Boolean).join(' · '), T(18), T(13), T(12), T(11), '', '', '', '', '')];
-  for (const [phan, rows] of [['HĐQT', r.h], ['BKS', r.b]])
+  // chỉ lưu phần bầu cử kỳ này thật sự có – ứng viên còn sót từ kỳ trước không tính
+  for (const [phan, rows] of [['HĐQT', bauHas('hdqt') ? r.h : []], ['BKS', bauHas('bks') ? r.b : []]])
     rows.filter(v => v[2] !== '').sort((a, b) => num(a[6]) - num(b[6]))
       .forEach(v => out.push(row(phan, v[6], v[1], v[2], v[3], v[4], v[5], '', '', '', '', '', v[9])));
   if (await (sheetsExist([SH.TTR]).then(x => x[SH.TTR]))) {

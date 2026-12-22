@@ -85,8 +85,10 @@ async function nqXuLyLo(ms, lai = []) {
 function nqBao(t, c) { NQ.st = t; NQ.cl = c || 'ok'; nqVe(); }
 async function nqVong() {                   // vòng nhận: lấy lượt chờ → ghi Excel → trả kết quả
   const w = ms => new Promise(r => setTimeout(r, ms)), my = NQ.vong = {}; let kq = [], loi = 0; NQ.cuoi = Date.now();
+  const kyLuc = (KY() || {}).taoLuc || '';
   while (NQ.on && NQ.vong === my) {
     try {
+      if (((KY() || {}).taoLuc || '') !== kyLuc) { await nqTat(); return msg('Đã dừng nhận check-in bằng điện thoại vì file vừa chuyển sang kỳ mới.', 'warn'); }
       const r = await QM.goi(NQ.c.id, { viec: 'lay', p: NQ.p, a: NQ.c.a, h: NQ.h, kq });
       if (!NQ.on || NQ.vong !== my) return;
       if (r.ban) { await w(500); continue; }

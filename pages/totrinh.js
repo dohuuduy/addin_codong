@@ -104,7 +104,9 @@ page('totrinh', {
     const f = $('ttForm');
     if (!n) { f.hidden = true; return; }
     f.hidden = false;
-    const x = this.list.find(t => t.n === n), v = x ? x.v : ['', '', 'Thông thường', 0.5, '>', ''];
+    // tờ trình mới: lấy tỷ lệ còn giữ sẵn ở dòng đó (kỳ trước), không có thì theo Điều lệ
+    const x = this.list.find(t => t.n === n), g = this.r.t[n - 1] || [], co = !x && TT_LOAI[g[2]] && isNum(g[3]) && g[4];
+    const v = x ? x.v : ['', '', co ? g[2] : 'Thông thường', co ? g[3] : 0.5, co ? g[4] : '>', '', ...Array(12).fill(''), co ? g[18] : ''];
     const isLast = n === this.list.length;
     f.innerHTML = `<b>${x ? 'Sửa' : 'Thêm'} tờ trình số ${n}</b>
       <div class="field"><label>Nội dung tờ trình</label><textarea id="ttB" rows="3">${esc(v[1])}</textarea></div>

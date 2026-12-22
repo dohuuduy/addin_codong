@@ -192,7 +192,7 @@ async function brFromChild(o) {
       const u = Uint8Array.from(atob(o.b64), c => c.charCodeAt(0));
       saveBlob(new Blob([u], { type: o.type || 'application/octet-stream' }), o.name); return reply({ ok: true });
     }
-    if (o.op === 'fn' && ['taiBanSao', 'taoFileKyMoi'].includes(o.name)) {
+    if (o.op === 'fn' && o.name === 'taiBanSao') {
       const u0 = S.user; if (o.user) S.user = o.user;
       try { return reply({ ok: true, res: await window[o.name](...(o.args || [])) }); } finally { S.user = u0; }
     }

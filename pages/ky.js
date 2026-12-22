@@ -1,4 +1,11 @@
-/* Kỳ đại hội – xem kỳ hiện tại, lịch sử các kỳ đã chốt, tạo kỳ mới từ kỳ đã chốt */
+/* Kỳ đại hội – xem kỳ hiện tại, lịch sử các kỳ đã chốt, xóa dữ liệu kỳ cũ để chuẩn bị kỳ mới (giữ quy tắc tính tỷ lệ) */
+
+// Các ô QUY TẮC – không bao giờ xóa; đọc trước và sau khi xóa để đối chiếu
+const KY_QT = {
+  dl: [SH.DL, 'A5:E50'], bau: [SH.TT, 'B15'], ny: [SH.TT, 'B19:B20'], phieu: [SH.TT, 'B22:B29'], trung: [SH.TT, 'B50:B56']
+};
+const KY_QT_TT = { tt: [SH.TTR, 'L3:L4'], tl: [SH.TTR, 'C6:E35'], cl: [SH.TTR, 'S6:S35'] };
+
 page('ky', {
   title: 'Kỳ đại hội',
   async mount(el) {
@@ -7,64 +14,36 @@ page('ky', {
       <h3>Lịch sử các kỳ đã chốt</h3><div id="kyHist"></div>`;
     await this.load();
   },
-  async load() {
+  async load(quiet) {
+    if (quiet && ($('kyMa') || {}).offsetParent) return;      // đang điền form xóa thì không vẽ lại
     const k = KY(), kh = KHOA(), url = docUrl();
-    const b45 = (await read({ s: [SH.TT, 'B45'] })).s[0][0];
-    const chot = b45 === 'ĐÃ CHỐT';
-    // File này là bản sao của một kỳ đã chốt (đường dẫn khác với lúc chốt, hoặc chưa lưu)?
-    const banSao = chot && k && k.trangThai === 'DA_CHOT' && (url || '') !== (k.url || '');
+    const chot = (await read({ s: [SH.TT, 'B45'] })).s[0][0] === 'ĐÃ CHỐT';
+    this.saoLuu = null;
     const tt = !k ? '<span class="chip gray">Chưa đặt mã kỳ</span>'
       : k.trangThai === 'DA_CHOT' ? '<span class="chip err">ĐÃ CHỐT</span>'
       : k.trangThai === 'MO_LAI' ? '<span class="chip warn">ĐÃ MỞ CHỐT LẠI</span>' : '<span class="chip ok">ĐANG NHẬP</span>';
     $('kyCur').innerHTML = `<div class="card">
       <div class="kv">
-        <div>Kỳ hiện tại</div><div><b>${esc(k ? k.ma : '—')}</b> ${k && k.ten ? '· ' + esc(k.ten) : ''}</div>
+        <div>Kỳ hiện tại</div><div><b>${esc(k && k.ma ? k.ma : '—')}</b> ${k && k.ten ? '· ' + esc(k.ten) : ''}</div>
         <div>Trạng thái</div><div>${tt}${kh && kh.on ? ' <span class="chip err">🔒 Khóa mật khẩu</span>' : ''}</div>
         ${k && k.chotLuc ? `<div>Chốt lúc</div><div>${esc(fmtDT(k.chotLuc))} · ${esc(k.chotBoi || '')}</div>` : ''}
         ${k && k.file ? `<div>File lúc chốt</div><div class="small">${esc(k.file)}</div>` : ''}
         <div>File đang mở</div><div class="small">${esc(fileName(url) || '(chưa lưu)')}</div>
       </div></div>`;
 
-    let act = '';
     const bl = sget('dhd_banluu');
     if (bl) {
-      act = `<div class="banner warn">💾 Đây là <b>BẢN LƯU tự động</b> <b>${esc(bl.ten || '')}</b> – tạo lúc ${esc(fmtDT(bl.luc))}${bl.goc ? ' từ file ' + esc(bl.goc) : ''}.</div>
-        <div class="small">Chỉ dùng để lưu trữ / đối chiếu. Dữ liệu đã khóa bằng mật khẩu kỳ. Muốn sang kỳ mới, mở <b>file chính</b> rồi bấm "Tạo file kỳ mới".</div>`;
-    } else if (!chot) {
-      act = `<div class="banner info small">Kỳ đang nhập liệu. Khi đại hội xong: vào <b>Chốt & nhật ký</b> để chốt và khóa dữ liệu kỳ này. Sau đó mới tạo được kỳ mới.</div>
-        <button class="btn" id="kyGoChot">Đến Chốt & nhật ký ›</button>`;
-    } else if (!banSao) {
-      act = `<div class="banner warn small">File này là dữ liệu <b>kỳ ${esc(k ? k.ma : '')} đã chốt</b> – giữ nguyên làm hồ sơ lưu trữ, không sửa.</div>
-        <h3>Tạo kỳ đại hội mới</h3>
-        <div class="small">Add-in sẽ mở <b>một bản sao</b> của file này ở cửa sổ Excel mới. Trong cửa sổ mới: mở add-in → <b>Kỳ đại hội</b> → <b>Khởi tạo kỳ mới</b>, rồi <b>Lưu với tên mới</b> (VD: DHCD_2028.xlsx). File hiện tại không bị thay đổi.</div>
-        <div class="row" style="margin-top:6px"><button class="btn blue" id="kyNew">Tạo file kỳ mới</button></div>
-        <div class="small muted" style="margin-top:4px">Cách khác: File → Save a Copy (Lưu bản sao) → mở bản sao → Kỳ đại hội → Khởi tạo kỳ mới.</div>`;
-    } else {
-      act = `<div class="banner warn">Đây là <b>BẢN SAO</b> của kỳ ${esc(k.ma)} đã chốt. Khởi tạo để bắt đầu kỳ mới.</div>
-        <div class="card">
-          <div class="field"><label>Mã kỳ mới</label><input id="kyMa" value="${esc(String((+k.ma || new Date().getFullYear()) + 1))}"></div>
-          <div class="field"><label>Tên kỳ mới</label><input id="kyTen" value="ĐHĐCĐ năm ${esc(String((+k.ma || new Date().getFullYear()) + 1))}"></div>
-          <div class="field"><label>Mật khẩu khóa của kỳ ${esc(k.ma)}</label><input id="kyPw" type="password" autocomplete="off"></div>
-          <div class="small"><b>Giữ lại</b> (không xóa):</div>
-          <label class="small"><input type="checkbox" id="kyKeepTT" checked disabled> Thông tin công ty & tham số bầu cử (01_THONG_TIN)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepBKP"> Đoàn chủ tịch, Ban thư ký, Ban kiểm phiếu (01_THONG_TIN B36:B42, B59:B66)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepCD"> Danh sách cổ đông (02_CO_DONG)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepUV"> Danh sách ứng viên (03_UNG_VIEN)</label><br>
-          <label class="small"><input type="checkbox" id="kyKeepTT2"> Danh sách tờ trình (15_TO_TRINH) – thường mỗi kỳ khác nhau</label>
-          <div class="small muted" style="margin-top:4px">Luôn xóa: check-in, báo cáo tham dự, phiếu kiểm phiếu HĐQT/BKS/bầu lại, phiếu biểu quyết tờ trình, trạng thái nhập phiếu, chốt, nhật ký, sổ in 18_IN_AN.<br>Luôn giữ nguyên và vẫn khóa mật khẩu: <b>17_LUU_TRU_KY</b> (kết quả các kỳ trước).</div>
-          <div class="row" style="margin-top:6px"><button class="btn primary" id="kyInit">Khởi tạo kỳ mới</button></div>
-        </div>`;
-    }
-    $('kyAct').innerHTML = act;
-    if ($('kyGoChot')) $('kyGoChot').onclick = () => show('chot');
-    if ($('kyNew')) $('kyNew').onclick = () => this.taoFile();
-    if ($('kyInit')) $('kyInit').onclick = () => this.khoiTao();
+      $('kyAct').innerHTML = `<div class="banner warn">💾 Đây là <b>BẢN LƯU tự động</b> <b>${esc(bl.ten || '')}</b> – tạo lúc ${esc(fmtDT(bl.luc))}${bl.goc ? ' từ file ' + esc(bl.goc) : ''}.</div>
+        <div class="small">Chỉ dùng để lưu trữ / đối chiếu. Muốn sang kỳ mới, mở <b>file chính</b> rồi vào Kỳ đại hội.</div>
+        <div class="row" style="margin-top:6px"><button class="btn auto" id="kyPhuc">File chính bị hỏng? Dùng bản lưu này làm file chính</button></div>`;
+      $('kyPhuc').onclick = () => this.phucHoi();
+    } else await this.veXoa(k, chot);
 
     const H = (k && k.lichSu) || [];
-    const all = (k && k.trangThai === 'DA_CHOT' && !banSao ? [...H, k] : H).slice().reverse();
+    const all = (k && k.trangThai === 'DA_CHOT' ? [...H, k] : H).slice().reverse();
     $('kyHist').innerHTML = all.length ? all.map(x => {
       const t = x.tomTat || {};
-      return `<div class="item"><b>Kỳ ${esc(x.ma)}</b> · ${esc(x.ten || '')}<br>
+      return `<div class="item"><b>Kỳ ${esc(x.ma)}</b> · ${esc(x.ten || '')}${x.trangThai === 'MO_LAI' ? ' <span class="chip warn">đã mở chốt, chưa chốt lại</span>' : ''}<br>
         <small>Đại hội ${esc(fmtD(t.ngayDH))}${t.diaDiem ? ' tại ' + esc(t.diaDiem) : ''} · CP dự họp ${esc(fmtN(t.cpDuHop, 0))} (${esc(fmtP(t.tyLe))}) · ${esc(t.soCD || '')} CĐ</small><br>
         <small>Chốt ${esc(fmtDT(x.chotLuc))} · ${esc(x.chotBoi || '')} · file: ${esc(x.file || '?')}</small>
         ${t.trungCuHDQT && t.trungCuHDQT.length ? `<br><small><b>HĐQT:</b> ${esc(t.trungCuHDQT.join(', '))}</small>` : ''}
@@ -73,73 +52,153 @@ page('ky', {
     }).join('') : '<div class="small muted">Chưa có kỳ nào được chốt.</div>';
   },
 
-  // Mở bản sao file hiện tại trong cửa sổ Excel mới
-  async taoFile() {
-    if (!apiOk('ExcelApi', '1.8')) return msg('Excel này không hỗ trợ tạo file tự động – dùng File → Save a Copy.', 'warn');
-    try {
-      msg('Đang tạo bản sao…', 'info');
-      await taoFileKyMoi();
-      msg('Đã mở bản sao ở cửa sổ Excel mới. Sang cửa sổ đó → add-in → Kỳ đại hội → Khởi tạo kỳ mới → Lưu với tên mới.', 'ok');
-    } catch (e) { fail(e); msg('Không tạo được bản sao tự động – dùng File → Save a Copy rồi mở bản sao.', 'warn'); }
+  async phucHoi() {
+    if (!requireUser() || !confirm2($('kyPhuc'), 'Bấm lại để dùng làm file chính')) return;
+    try { await sset({ dhd_banluu: null }); await refresh(false); msg('Đã bỏ dấu BẢN LƯU. Lưu file với tên mới (File → Save As) rồi dùng tiếp.', 'ok'); } catch (e) { fail(e); }
   },
 
-  // Trong BẢN SAO: mở khóa, xóa dữ liệu nhập của kỳ cũ, đặt kỳ mới
+  // đếm dữ liệu đang có của kỳ này
+  async dem() {
+    const ex = await sheetsExist([SH.TTR, SH.KBQ]); this.hasTT = ex[SH.TTR] && ex[SH.KBQ];
+    const r = await read(Object.assign({
+      cd: [SH.CD, `B5:B${R(SH.CD)}`], ci: [SH.CI, `E6:E${R(SH.CI)}`], h: [SH.KPH, `B6:B${R(SH.KPH)}`], b: [SH.KPB, `B6:B${R(SH.KPB)}`],
+      lh: [SH.BLH, `B6:B${R(SH.BLH)}`], lb: [SH.BLB, `B6:B${R(SH.BLB)}`], uv: [SH.UV, 'D5:D44'], nk: [SH.NK, 'B5:B104']
+    }, this.hasTT ? { t: [SH.TTR, 'B6:B35'], k: [SH.KBQ, `B${KBQ_FIRST}:B${R(SH.KBQ)}`] } : {}));
+    const n = x => (r[x] || []).filter(v => v[0] !== '' && v[0] != null).length;
+    return { cd: n('cd'), ci: n('ci'), bau: n('h') + n('b') + n('lh') + n('lb'), uv: n('uv'), nk: n('nk'), t: n('t'), bq: n('k') };
+  },
+
+  async veXoa(k, chot) {
+    const d = await this.dem(), kh = KHOA(), khoa = kh && kh.on, coKQ = d.ci + d.bau + d.bq > 0;
+    const nam = String((+(k && k.ma) || new Date().getFullYear()) + 1);
+    $('kyAct').innerHTML = `<h3>Chuẩn bị kỳ đại hội mới</h3>
+      ${chot ? `<div class="banner ok small">Kỳ ${esc(k ? k.ma : '')} đã chốt, kết quả đã nằm trong 17_LUU_TRU_KY. Có thể xóa dữ liệu để sang kỳ mới.</div>`
+        : coKQ ? `<div class="banner warn small">Kỳ này <b>CHƯA CHỐT</b>: kết quả chưa được ghi vào 17_LUU_TRU_KY. Nếu đại hội đã họp thật, hãy chốt trước. Nếu chỉ là dữ liệu tập dượt thì xóa luôn được.</div>
+          <button class="btn" id="kyGoChot">Đến Chốt & nhật ký ›</button>`
+        : '<div class="banner info small">Chưa có check-in hay phiếu nào.</div>'}
+      <button class="btn" id="kyMo">Xóa dữ liệu để chuẩn bị kỳ mới…</button>
+      <div class="card" id="kyForm" hidden>
+        <div class="field"><label>Mã kỳ mới</label><input id="kyMa" value="${esc(nam)}"></div>
+        <div class="field"><label>Tên kỳ mới</label><input id="kyTen" value="ĐHĐCĐ năm ${esc(nam)}"></div>
+        <div class="field"><label>Ngày họp kỳ mới (để trống nếu chưa có)</label><input id="kyNgay" type="date"></div>
+        ${khoa ? `<div class="field"><label>Mật khẩu khóa của kỳ ${esc(k ? k.ma : '')}</label><input id="kyPw" type="password" autocomplete="off"></div>` : ''}
+        <b class="small">Luôn giữ – quy tắc và mẫu</b>
+        <ul class="small" style="margin:4px 0 8px;padding-left:18px">
+          <li>Tỷ lệ tiến hành đại hội lần 1, 2, 3 và tỷ lệ thông qua theo Điều lệ (00_DIEU_LE)</li>
+          <li>Loại nghị quyết, tỷ lệ thông qua, cách so sánh ( &gt; / ≥ ), cách tính phiếu trống và phần còn lại của tờ trình</li>
+          <li>Tiêu chí phiếu bầu, ngưỡng trúng cử, cách bầu lại, cách chia đều phiếu</li>
+          <li>Tên công ty, số cổ phiếu, cổ phiếu quỹ, địa điểm, nhiệm kỳ, số ghế – xem lại ở Thiết lập</li>
+          <li>Mọi công thức, mẫu Word / Excel, và kết quả các kỳ trước (17_LUU_TRU_KY)</li>
+        </ul>
+        <b class="small">Sẽ xóa</b>
+        <ul class="small" style="margin:4px 0 8px;padding-left:18px">
+          <li>${fmtN(d.ci, 0)} lượt check-in, thông tin báo cáo tham dự</li>
+          <li>${fmtN(d.bau, 0)} phiếu bầu, ${fmtN(d.bq, 0)} phiếu biểu quyết, mẫu số đã chốt, CP trừ thêm của tờ trình</li>
+          <li>${fmtN(d.nk, 0)} dòng nhật ký, sổ in 18_IN_AN, phiếu đã dựng ở IN_TAM</li>
+        </ul>
+        <b class="small">Bạn chọn – đánh dấu để GIỮ LẠI</b><br>
+        <label class="small"><input type="checkbox" id="kyKeepCD"> Danh sách ${fmtN(d.cd, 0)} cổ đông</label><br>
+        <label class="small"><input type="checkbox" id="kyKeepTT2"> Nội dung ${fmtN(d.t, 0)} tờ trình</label><br>
+        <label class="small"><input type="checkbox" id="kyKeepUV"> ${fmtN(d.uv, 0)} ứng viên</label><br>
+        <label class="small"><input type="checkbox" id="kyKeepBKP"> Đoàn chủ tịch, Ban thư ký, Ban kiểm phiếu</label>
+        <hr>
+        <b class="small">Bước 1 – Tải bản sao để phòng khi cần lại</b>
+        <div class="row" style="margin-top:4px"><button class="btn blue" id="kySao">Tải bản sao</button></div>
+        <div class="small" id="kySaoKq"></div>
+        <label class="small"><input type="checkbox" id="kyTuSao"> Tôi đã thấy bản sao trong Downloads và mở được (hoặc đã tự Save a Copy)</label>
+        <hr>
+        <b class="small">Bước 2 – Xóa</b>
+        <div class="field"><label>Gõ chữ XOA để xác nhận</label><input id="kyGo" autocomplete="off"></div>
+        <div class="row"><button class="btn danger" id="kyInit">Xóa dữ liệu, sang kỳ mới</button></div>
+        <div class="small muted" style="margin-top:4px">File trên đĩa chỉ thay đổi khi bạn bấm Lưu. Nếu file nằm trên OneDrive có AutoSave thì thay đổi ngay.</div>
+      </div>`;
+    if ($('kyGoChot')) $('kyGoChot').onclick = () => show('chot');
+    $('kyMo').onclick = () => { $('kyForm').hidden = false; $('kyMo').hidden = true; $('kyMa').focus(); };
+    $('kySao').onclick = () => busy($('kySao'), 'Đang tạo bản sao…', () => this.sao());
+    $('kyInit').onclick = () => this.khoiTao();
+    $('kyMa').oninput = () => { $('kyTen').value = 'ĐHĐCĐ năm ' + $('kyMa').value.trim(); };
+  },
+
+  async sao() {
+    if (!requireUser()) return;
+    const k = KY() || {};
+    try {
+      const b = await taiBanSao(tenBanSao(k.ma || 'KY', k.phienBan || 1, 'TRUOC_KHI_XOA'));
+      $('kySaoKq').innerHTML = `✔ Đã gửi <b>${esc(b.ten)}</b> (${fmtN(b.n / 1024, 0)} KB) về Downloads. Hãy mở thử rồi đánh dấu ô dưới.`;
+      msg('Đã tải bản sao ' + b.ten, 'ok');
+    } catch (e) { fail(e); $('kySaoKq').textContent = 'Không tạo được bản sao tự động – dùng File → Save a Copy rồi đánh dấu ô dưới.'; }
+  },
+
+  docQT() { return read(Object.assign({}, KY_QT, this.hasTT ? KY_QT_TT : {})); },
+
+  // Mở khóa (nếu có), xóa dữ liệu nhập của kỳ cũ, đặt kỳ mới; quy tắc tính tỷ lệ giữ nguyên và được đối chiếu lại
   async khoiTao() {
     if (!requireUser()) return;
-    if (sget('dhd_banluu')) return msg('File này là BẢN LƯU tự động của kỳ đã chốt – chỉ để lưu trữ, không khởi tạo kỳ mới trên nó. Mở file chính rồi bấm "Tạo file kỳ mới".', 'err');
-    const k = KY(), ma = $('kyMa').value.trim(), ten = $('kyTen').value.trim(), pw = $('kyPw').value;
-    if (!ma) return msg('Nhập mã kỳ mới.', 'err');
-    if (ma === String(k.ma)) return msg('Mã kỳ mới phải khác kỳ cũ.', 'err');
-    if (KHOA() && KHOA().on && !pw) { $('kyPw').focus(); return msg('Nhập mật khẩu khóa của kỳ cũ.', 'err'); }
-    if (!confirm2($('kyInit'), 'Bấm lại để XÓA dữ liệu kỳ cũ trong bản sao')) return;
+    if (sget('dhd_banluu')) return msg('File này là BẢN LƯU tự động – chỉ để lưu trữ. Mở file chính rồi làm lại.', 'err');
+    const k = KY() || {}, ma = $('kyMa').value.trim(), ten = $('kyTen').value.trim(), pw = $('kyPw') ? $('kyPw').value : '', khoa = KHOA() && KHOA().on;
+    if (!ma) { $('kyMa').focus(); return msg('Nhập mã kỳ mới.', 'err'); }
+    const cu = [...(k.lichSu || []).map(x => x.ma), ...(k.chotLuc ? [k.ma] : []), ...((LTI() || {}).ky || [])].map(String);
+    if (cu.includes(ma)) { $('kyMa').focus(); return msg(`Mã ${ma} đã dùng cho kỳ đã chốt – chọn mã khác để không ghi đè lưu trữ.`, 'err'); }
+    if (khoa && !pw) { $('kyPw').focus(); return msg('Nhập mật khẩu khóa của kỳ cũ.', 'err'); }
+    if (!$('kyTuSao').checked) return msg('Làm Bước 1: tải bản sao, mở thử rồi đánh dấu xác nhận.', 'err');
+    if (norm($('kyGo').value) !== 'xoa') { $('kyGo').focus(); return msg('Gõ chữ XOA vào ô xác nhận.', 'err'); }
+    if (!confirm2($('kyInit'), 'Bấm lại để XÓA')) return;
+    const ngay = inputToSerial($('kyNgay').value);
     const keepCD = $('kyKeepCD').checked, keepUV = $('kyKeepUV').checked, keepBKP = $('kyKeepBKP').checked, keepTT = $('kyKeepTT2').checked;
-    try {
-      msg('Đang khởi tạo kỳ mới…', 'info');
-      let map = KHOA() && KHOA().map;
-      if (!map) map = (await scanUnlocked(await lockSheets())).map;
-      const ex = await sheetsExist([SH.TTR, SH.KBQ]), hasTT = ex[SH.TTR] && ex[SH.KBQ];
-      // các sheet xóa toàn bộ ô nhập từ dòng dữ liệu đầu tiên
-      const rowsFrom = { [SH.CI]: 6, [SH.DK]: 6, [SH.KPH]: 6, [SH.KPB]: 6, [SH.BLH]: 6, [SH.BLB]: 6, [SH.NK]: 5 };
-      if (!keepCD) rowsFrom[SH.CD] = 5;
-      if (!keepUV) rowsFrom[SH.UV] = 5;
-      const clip = (a, r0) => {
-        const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(a); if (!m) return null;
-        const c1 = m[1], r1 = +m[2], c2 = m[3] || m[1], r2 = +(m[4] || m[2]);
-        if (r2 < r0) return null;
-        return `${c1}${Math.max(r1, r0)}:${c2}${r2}`;
-      };
-      await hardUnlock(pw, async ctx => {
-        const wb = ctx.workbook;
-        for (const n in rowsFrom) (map[n] || []).map(a => clip(a, rowsFrom[n])).filter(Boolean)
-          .forEach(a => wb.worksheets.getItem(n).getRange(a).clear(Excel.ClearApplyTo.contents));
-        const tt = wb.worksheets.getItem(SH.TT);
-        tt.getRange('B31:B34').values = [['Đang kiểm phiếu'], ['Đang kiểm phiếu'], [''], ['']];
-        tt.getRange('B44:B47').values = [['Chưa'], ['CHƯA CHỐT'], [''], ['']];
-        if (!keepBKP) { tt.getRange('B36:B42').clear(Excel.ClearApplyTo.contents);
-          const k58 = tt.getRange('A58'); k58.load('values'); await ctx.sync();
-          if (String(k58.values[0][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG')) tt.getRange('B59:B66').clear(Excel.ClearApplyTo.contents); }
-        const bl = wb.worksheets.getItem(SH.BL);
-        bl.getRange('B6').values = [['Chưa bầu lại']]; bl.getRange('D6').values = [['']];
-        bl.getRange('B28').values = [['Chưa bầu lại']]; bl.getRange('D28').values = [['']];
-        wb.worksheets.getItem(SH.BC).getRange('C5:C7').values = [[1], [''], ['']];
-        if (hasTT) { // biểu quyết tờ trình: luôn xóa phiếu; tờ trình tùy chọn giữ
-          const k = wb.worksheets.getItem(SH.KBQ);
-          [`B${KBQ_FIRST}:B${R(SH.KBQ)}`, `F${KBQ_FIRST}:${TT_LAST_COL}${R(SH.KBQ)}`, `AJ${KBQ_FIRST}:AL${R(SH.KBQ)}`].forEach(a => k.getRange(a).clear(Excel.ClearApplyTo.contents));
-          const t = wb.worksheets.getItem(SH.TTR);
-          t.getRange('C3:C4').values = [['Đang kiểm phiếu'], ['']];
-          t.getRange('T6:U35').clear(Excel.ClearApplyTo.contents);   // mẫu số đã chốt thuộc kỳ cũ
-          if (!keepTT) { t.getRange('B6:F35').clear(Excel.ClearApplyTo.contents); t.getRange('S6:S35').clear(Excel.ClearApplyTo.contents); }
-        }
-      });
-      try { await iaClear(); } catch (e) { console.warn('iaClear', e); msg(`Chưa xóa được sổ in ${SH.IA} của kỳ cũ – xóa tay từ dòng 5.`, 'warn'); }
-      const old = Object.assign({}, k); delete old.lichSu;
-      await sset({
-        dhd_ky: { ma, ten, trangThai: 'DANG_NHAP', taoLuc: nowSerial(), taoBoi: S.user, lichSu: [...(k.lichSu || []), old] },
-        dhd_khoa: null
-      });
-      await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma} từ bản sao kỳ ${k.ma}`, `Giữ: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'Ban kiểm phiếu', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'chỉ thông tin công ty'}`);
-      await refresh(false);
-      msg(`Đã khởi tạo kỳ ${ma}. Bấm Lưu (Ctrl+S) và đặt TÊN FILE MỚI cho kỳ này. Nhớ cập nhật ngày họp, số ghế… ở Thiết lập.`, 'ok');
-    } catch (e) { fail(e); }
+    const kq = await busy($('kyInit'), 'Đang xóa…', async () => {
+      try {
+        msg('Đang xóa dữ liệu kỳ cũ…', 'info');
+        const truoc = JSON.stringify(await this.docQT()), hasTT = this.hasTT;
+        // đang khóa: ô nhập đã bị đổi thành khóa → dùng bản đồ ghi lúc chốt; chưa khóa: quét ngay
+        const map = khoa ? KHOA().map : (await scanUnlocked(await lockSheets())).map;
+        // sheet → [dòng đầu, cột đầu] của vùng nhập cần xóa (03_UNG_VIEN giữ cột A = STT)
+        const tu = { [SH.CI]: [6, 'A'], [SH.DK]: [6, 'A'], [SH.KPH]: [6, 'A'], [SH.KPB]: [6, 'A'], [SH.BLH]: [6, 'A'], [SH.BLB]: [6, 'A'], [SH.NK]: [5, 'A'] };
+        if (!keepCD) tu[SH.CD] = [5, 'A'];
+        if (!keepUV) tu[SH.UV] = [5, 'B'];
+        if (hasTT) tu[SH.KBQ] = [KBQ_FIRST, 'A'];
+        const cat = (a, [r0, c0]) => {
+          const m = /^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(a); if (!m) return null;
+          const r2 = +(m[4] || m[2]), c1 = Math.max(colIndex(m[1]), colIndex(c0)), c2 = colIndex(m[3] || m[1]);
+          return r2 < r0 || c2 < c1 ? null : `${colLetter(c1)}${Math.max(+m[2], r0)}:${colLetter(c2)}${r2}`;
+        };
+        await hardUnlock(pw, async ctx => {
+          const wb = ctx.workbook, xoa = (n, a) => wb.worksheets.getItem(n).getRange(a).clear(Excel.ClearApplyTo.contents);
+          const k58 = wb.worksheets.getItem(SH.TT).getRange('A58'); k58.load('values'); await ctx.sync();
+          try { wb.application.suspendApiCalculationUntilNextSync(); } catch (e) { }
+          for (const n in tu) (map[n] || []).map(a => cat(a, tu[n])).filter(Boolean).forEach(a => xoa(n, a));
+          const tt = wb.worksheets.getItem(SH.TT);
+          tt.getRange('B5').values = [[ngay]];
+          tt.getRange('B31:B34').values = [['Đang kiểm phiếu'], ['Đang kiểm phiếu'], [''], ['']];
+          tt.getRange('B44:B47').values = [['Chưa'], ['CHƯA CHỐT'], [''], ['']];
+          if (!keepBKP) { xoa(SH.TT, 'B36:B42'); if (String(k58.values[0][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG')) xoa(SH.TT, 'B59:B66'); }
+          const bl = wb.worksheets.getItem(SH.BL);
+          bl.getRange('B6').values = [['Chưa bầu lại']]; bl.getRange('D6').values = [['']];
+          bl.getRange('B28').values = [['Chưa bầu lại']]; bl.getRange('D28').values = [['']];
+          wb.worksheets.getItem(SH.BC).getRange('C5:C7').values = [[1], [''], ['']];
+          if (hasTT) {
+            wb.worksheets.getItem(SH.TTR).getRange('C3:C4').values = [['Đang kiểm phiếu'], ['']];
+            xoa(SH.TTR, 'F6:F35'); xoa(SH.TTR, 'T6:U35');      // CP trừ thêm, mẫu số đã chốt: của riêng kỳ cũ
+            if (!keepTT) xoa(SH.TTR, 'B6:B35');                // C:E (loại, tỷ lệ, so sánh) và S là quy tắc → giữ
+          }
+        });
+        const cb = [];
+        try { await iaClear(); } catch (e) { console.warn('iaClear', e); cb.push(`Chưa xóa được sổ in ${SH.IA} – xóa tay từ dòng 5.`); }
+        try { await Excel.run(async ctx => { const o = ctx.workbook.worksheets.getItemOrNullObject(IN_SHEET); o.load('name'); await ctx.sync(); if (!o.isNullObject) { o.delete(); await ctx.sync(); } }); }
+        catch (e) { console.warn('IN_TAM', e); cb.push(`Chưa xóa được sheet ${IN_SHEET} (phiếu đã dựng của kỳ cũ).`); }
+        const cuK = Object.assign({}, k); delete cuK.lichSu;
+        await sset({
+          dhd_ky: { ma, ten, trangThai: 'DANG_NHAP', taoLuc: nowSerial(), taoBoi: S.user, lichSu: [...(k.lichSu || []), ...(k.chotLuc ? [cuK] : [])] },
+          dhd_khoa: null
+        });
+        if (JSON.stringify(await this.docQT()) !== truoc) cb.push('Có ô quy tắc khác trước khi xóa – so lại 01_THONG_TIN, 00_DIEU_LE, 15_TO_TRINH với bản sao.');
+        await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma}: xóa dữ liệu kỳ ${k.ma || 'trước'}`, `Giữ quy tắc tính tỷ lệ; giữ thêm: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'thành phần ký', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'không'}`);
+        if (NQ.on) try { await nqTat(); } catch (e) { console.warn(e); }
+        return { cb };
+      } catch (e) { fail(e); }
+    });
+    if (!kq) return;
+    $('kyForm').hidden = true;                                  // để load() vẽ lại
+    await loadCap(true).catch(() => { }); await refresh(false);
+    msg(`Đã sang kỳ ${ma}. ${kq.cb.length ? kq.cb.join(' ') : 'Quy tắc tính tỷ lệ còn nguyên (đã đối chiếu).'} Dùng File → Save As đặt TÊN MỚI cho file kỳ này, rồi xem lại ngày họp, số cổ phiếu, số ghế ở Thiết lập.`, kq.cb.length ? 'warn' : 'ok');
   }
 });
