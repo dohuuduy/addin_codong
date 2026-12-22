@@ -19,61 +19,79 @@ function nqTim(rows, q) {                   // CD-<mã> từ thư mời, hoặc 
 }
 const nqDa = v => String(v[4]) !== '' || num(v[7]) > 0;
 function nqTT(x) {
-  const v = x.v, o = { stt: v[0], ten: v[2], cp: fmtN(v[3], 0), kq: 'CHUA' };
+  const v = x.v, o = { stt: v[0], ma: norm(v[1]), ten: v[2], cp: fmtN(v[3], 0), kq: 'CHUA' };
   const tt = num(v[4]) === 1 || v[5] === HT1;
   if (nqDa(v)) Object.assign(o, { kq: tt ? 'ROI' : 'UQ', ht: String(v[5]), nhan: tt ? '' : String(v[11] || ''), luc: isNum(v[13]) && v[13] ? fmtDT(v[13]) : '', boi: String(v[14] || '') });
   return o;
 }
-// một lượt từ điện thoại → kết quả gửi về
-async function nqXuLy(m) {
-  const d = await nqDoc();
-  if (m.b === 'chao') return { kq: 'OK', cty: d.cty, file: fileName(docUrl()), khoa: d.khoa };
-  const c = mvScan(m.ma);
-  if (c && c.loai !== 'cd') return { kq: 'PHIEU' };
-  const x = nqTim(d.rows, m.ma); if (!x) return { kq: 'KHONG' };
-  const o = nqTT(x); if (m.b !== 'ghi' || o.kq !== 'CHUA') return o;
-  if (d.khoa) return Object.assign(o, { kq: 'CHOT' });
-  const nv = String(m.nv || '').trim().slice(0, 60), r = x.row;
-  if (!nv) return Object.assign(o, { kq: 'LOI', ly: 'Chưa nhập tên nhân viên' });
-  await write([[SH.CI, `E${r}`, [[1]]], [SH.CI, `G${r}`, [['']]], [SH.CI, `I${r}:K${r}`, [['', '', '']]], [SH.CI, `M${r}:O${r}`, [['', nowSerial(), nv + ' (điện thoại)']]]]);
-  const b = (await read({ v: [SH.CI, `A${r}:P${r}`] })).v[0], kt = String(b[15] || '');
-  NQ.n++; NQ.log.unshift(`${b[0]}. ${b[2]} – ${nv} ${fmtDT(b[13]).slice(-5)}`); NQ.log.length = Math.min(NQ.log.length, 5);
-  if (inLS('ci_tu') === '1' && !kt.startsWith('LỖI')) {   // "Tự in khi check-in xong" ở màn Check-in
-    const L = (inLS('ci_loai') || inTypes().filter(t => t.id !== 'thumoi').map(t => t.id).join()).split(',').filter(l => inTypes().some(t => t.id === l));
-    if (L.length) inXep(() => inNhanh(b[1], L, true)).then(k => { if (k.loi.length) msg(`In phiếu ${b[0]}. ${b[2]}: ${k.loi.join(' · ')}`, 'err'); }, fail);
+// xử lý CẢ LÔ lượt đang chờ: đọc Excel một lần, ghi một lần (Excel chỉ tính lại một lần) → trả kết quả cùng thứ tự
+// lai[i] = true: lượt này đã thử ghi trước đó mà bị lỗi giữa chừng
+async function nqXuLyLo(ms, lai = []) {
+  const d = await nqDoc(), W = [], ghi = [], out = [];
+  ms.forEach((m, i) => {
+    out[i] = (() => {
+      if (!m) return { kq: 'LOI', ly: 'Tin không hợp lệ' };
+      if (m.b === 'chao') return { kq: 'OK', cty: d.cty, file: fileName(docUrl()), khoa: d.khoa };
+      const tt = x => !nqDa(x.v) ? 0 : num(x.v[4]) === 1 || x.v[5] === HT1 ? 1 : 2;
+      if (m.b === 'ds') { const L = []; let co = 0; for (const x of d.rows.slice(num(m.tu))) { const e = [x.v[0], norm(x.v[1]), x.v[2], fmtN(x.v[3], 0), tt(x)]; co += new TextEncoder().encode(JSON.stringify(e)).length + 1; if (L.length && co > 60000) break; L.push(e); } return { kq: 'DS', n: d.rows.length, d: L }; }   // trạm nhận tối đa 100 KB một tin
+      if (m.b === 'tt') return { kq: 'TT', khoa: d.khoa, n: d.rows.length, r: [1, 2].map(k => d.rows.filter(x => tt(x) === k).map(x => x.v[0])) };
+      const c = mvScan(m.ma); if (c && c.loai !== 'cd') return { kq: 'PHIEU' };
+      const x = nqTim(d.rows, m.ma); if (!x) return { kq: 'KHONG' };
+      const o = nqTT(x); if (m.b !== 'ghi') return o;
+      const nv = String(m.nv || '').trim().slice(0, 60), boi = nv + ' (điện thoại)';
+      if (o.kq === 'ROI' && lai[i] && x.v[14] === boi) return Object.assign(o, { kq: 'XONG', kt: String(x.v[15] || '') });
+      if (o.kq !== 'CHUA') return o;
+      if (d.khoa) return Object.assign(o, { kq: 'CHOT' });
+      if (!nv) return Object.assign(o, { kq: 'LOI', ly: 'Chưa nhập tên nhân viên' });
+      const r = x.row, luc = nowSerial();
+      W.push([SH.CI, `E${r}`, [[1]]], [SH.CI, `N${r}:O${r}`, [[luc, boi]]]);
+      if (String(x.v[6]) !== '') W.push([SH.CI, `G${r}`, [['']]]);
+      if (x.v.slice(8, 11).some(v => String(v) !== '')) W.push([SH.CI, `I${r}:K${r}`, [['', '', '']]]);
+      if (String(x.v[12]) !== '') W.push([SH.CI, `M${r}`, [['']]]);
+      x.v = x.v.slice(); x.v[4] = 1; x.v[13] = luc; x.v[14] = boi;      // lượt sau trong cùng lô thấy ngay là đã check-in
+      ghi.push({ i, r, nv }); return Object.assign(o, { kq: 'XONG', kt: '' });
+    })();
+  });
+  if (!W.length) return out;
+  await write(W);
+  const sau = await read(Object.fromEntries(ghi.map(g => ['r' + g.r, [SH.CI, `A${g.r}:P${g.r}`]])));
+  for (const g of ghi) {
+    const b = sau['r' + g.r][0], kt = out[g.i].kt = String(b[15] || '');
+    NQ.n++; NQ.log.unshift(`${b[0]}. ${b[2]} – ${g.nv} ${fmtDT(b[13]).slice(-5)}`); NQ.log.length = Math.min(NQ.log.length, 5);
+    if (inLS('ci_tu') === '1' && !kt.startsWith('LỖI')) {   // "Tự in khi check-in xong" ở màn Check-in
+      const L = (inLS('ci_loai') || inTypes().filter(t => t.id !== 'thumoi').map(t => t.id).join()).split(',').filter(l => inTypes().some(t => t.id === l));
+      if (L.length) inXep(() => inNhanh(b[1], L, true)).then(k => { if (k.loi.length) msg(`In phiếu ${b[0]}. ${b[2]}: ${k.loi.join(' · ')}`, 'err'); }, fail);
+    }
   }
-  return Object.assign(o, { kq: 'XONG', kt });
+  return out;
 }
 
 function nqBao(t, c) { NQ.st = t; NQ.cl = c || 'ok'; nqVe(); }
 async function nqVong() {                   // vòng nhận: lấy lượt chờ → ghi Excel → trả kết quả
-  const w = ms => new Promise(r => setTimeout(r, ms)), my = NQ.vong = {}; let kq = [], loi = 0;
+  const w = ms => new Promise(r => setTimeout(r, ms)), my = NQ.vong = {}; let kq = [], loi = 0; NQ.cuoi = Date.now();
   while (NQ.on && NQ.vong === my) {
     try {
       const r = await QM.goi(NQ.c.id, { viec: 'lay', p: NQ.p, a: NQ.c.a, h: NQ.h, kq });
       if (!NQ.on || NQ.vong !== my) return;
-      if (r.ban) { await w(1000); continue; }
+      if (r.ban) { await w(500); continue; }
       if (r.loi === 'MAYKHAC') { NQ.on = false; nqBao('Đã dừng: máy hoặc cửa sổ Excel khác vừa bật nhận check-in.', 'err'); return; }
       if (r.loi === 'DONG') { await QM.goi(NQ.c.id, { viec: 'mo', p: NQ.p, a: NQ.c.a, h: NQ.h }); continue; }
       if (r.loi) throw new Error('Trạm từ chối: ' + r.loi);
-      loi = 0; kq = []; let cho = 0;
-      for (const x of r.q || []) {
-        let o = NQ.done.get(x.id);
-        if (!o) {
-          let m; try { m = await QM.giai(NQ.key, x.d); } catch (e) { m = null; }
-          if (!m) o = { kq: 'LOI', ly: 'Tin không hợp lệ' };
-          else try { o = await nqXuLy(m); }
-          catch (e) {                       // Excel bận (đang gõ dở trong ô…) → để lượt chờ, thử lại
-            const n = (NQ.thu.get(x.id) || 0) + 1; NQ.thu.set(x.id, n); console.warn('nqXuLy', e); cho++;
-            if (n < 20) continue;
-            o = { kq: 'LOI', ly: e.message };
-          }
-          NQ.done.set(x.id, o); if (NQ.done.size > 500) NQ.done.delete(NQ.done.keys().next().value);
+      loi = 0; kq = []; let cho = 0; const Q = r.q || [], moi = Q.filter(x => !NQ.done.has(x.id));
+      if (moi.length) {
+        NQ.cuoi = Date.now();
+        const nho = (x, o) => { NQ.done.set(x.id, o); if (NQ.done.size > 500) NQ.done.delete(NQ.done.keys().next().value); };
+        try {
+          const ms = await Promise.all(moi.map(x => QM.giai(NQ.key, x.d).catch(() => null)));
+          (await nqXuLyLo(ms, moi.map(x => NQ.thu.has(x.id)))).forEach((o, i) => nho(moi[i], o));
+        } catch (e) {                       // Excel bận (đang gõ dở trong ô…) → để lượt chờ, thử lại
+          console.warn('nqXuLy', e); cho = 1;
+          moi.forEach(x => { const n = (NQ.thu.get(x.id) || 0) + 1; NQ.thu.set(x.id, n); if (n >= 40) nho(x, { kq: 'LOI', ly: e.message }); });
         }
-        kq.push({ id: x.id, d: await QM.ma(NQ.key, o) });
       }
+      for (const x of Q) { const o = NQ.done.get(x.id); if (o) kq.push({ id: x.id, d: await QM.ma(NQ.key, o) }); }
       nqBao(cho ? 'Excel đang bận (có ô đang gõ dở?) – sẽ thử lại…' : `Đang nhận · ${NQ.n} CĐ đã check-in bằng điện thoại`, cho ? 'warn' : 'ok');
-      if (!kq.length) await w(cho ? 1500 : 2000);
+      if (!kq.length) await w(cho ? 1000 : Date.now() - NQ.cuoi > 180000 ? 1500 : 300);     // vắng khách trên 3 phút thì hỏi thưa hơn
     } catch (e) { loi++; nqBao(`Mất kết nối trạm (${e.message}) – đang thử lại…`, 'err'); await w(Math.min(15000, 2000 * loi)); }
   }
 }

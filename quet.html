@@ -21,6 +21,7 @@ video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; b
 .ten { font-size: 25px; font-weight: 700; line-height: 1.25; margin: 4px 0; }
 .kq { border-radius: 10px; padding: 12px; font-weight: 600; margin-top: 8px; } .ok { background: #DCFCE7; color: #14532D; } .warn { background: #FEF3C7; color: #78350F; } .err { background: #FEE2E2; color: #7F1D1D; } .cho { background: #E0E7FF; color: #1E1B4B; }
 .mt { color: #55637A; font-size: 15px; } .row { display: flex; gap: 8px; } .row > * { flex: 1; } .row button { margin: 0; flex: 0 0 90px; min-height: 48px; }
+.dong { display: flex; align-items: center; gap: 8px; border-radius: 8px; padding: 8px 10px; margin-top: 8px; } .dong span { flex: 1; } .dong button { width: auto; min-height: 44px; margin: 0; padding: 0 12px; }
 [hidden] { display: none !important; }
 </style>
 </head>
@@ -33,52 +34,110 @@ video { width: 100%; max-height: 52vh; object-fit: cover; border-radius: 10px; b
     <div class="row"><input id="tay" inputmode="numeric" placeholder="Hoặc gõ STT / mã cổ đông" autocomplete="off"><button id="tim">Tìm</button></div>
   </div>
   <div class="card" id="kq" hidden aria-live="polite"></div>
-  <div class="mt" id="dem"></div>
+  <div class="card" id="cho" hidden aria-live="polite"></div>
 </main>
-<script src="quetma.js?v=1.23.0"></script>
+<script src="quetma.js?v=1.24.0"></script>
 <script>
 'use strict';
 const $ = i => document.getElementById(i), esc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const W = ms => new Promise(r => setTimeout(r, ms));
-let P = null, dem = 0, dangHoi = 0, cam = null, det = null, tamDung = true;
+let P = null, dem = 0, luot = 0, cam = null, det = null, tamDung = true, khoa = false, DS = new Map(), SO = new Map(), duDS = false;
 const mo = x => ['vao', 'quet', 'kq'].forEach(i => { $(i).hidden = !x.includes(i); });
+const chuan = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+const goiTin = async o => ({ id: QM.rand(12), d: await QM.ma(P.key, Object.assign({ nv: $('nv').value.trim() }, o)) });
 
 // gửi 1 lượt và chờ add-in trả lời; gửi lại cùng số lượt nên không bao giờ ghi hai lần
-async function hoi(o, bao) {
-  const id = QM.rand(12), d = await QM.ma(P.key, Object.assign({ nv: $('nv').value.trim() }, o)), my = ++dangHoi, t0 = Date.now();
-  for (let n = 0; ; n++) {
-    if (my !== dangHoi) return null;
-    let r; try { r = await QM.goi(P.id, { viec: 'gui', p: P.p, id, d }); } catch (e) { bao('Mạng yếu – đang gửi lại…'); await W(2000); continue; }
-    if (my !== dangHoi) return null;
+async function hoi(tin, bao, dung) {
+  const t0 = Date.now();
+  for (; ;) {
+    let r; try { r = await QM.goi(P.id, { viec: 'gui', p: P.p, id: tin.id, d: tin.d }); } catch (e) { bao('Mạng yếu – đang gửi lại…'); await W(1500); if (dung && dung()) return null; continue; }
+    if (dung && dung()) return null;
     if (r.d) return QM.giai(P.key, r.d);
     if (r.loi === 'DONG') return { kq: 'DONG' };
     if (r.loi) return { kq: 'LOI', ly: r.loi };
-    bao(r.may > 25 ? 'Máy tính chưa phản hồi – kiểm tra khung add-in trong Excel còn mở không. Đang chờ…' : Date.now() - t0 > 6000 ? 'Đang chờ Excel ghi…' : 'Đang hỏi máy tính…');
-    await W(1000);
+    bao(r.may > 25 ? 'Máy tính chưa phản hồi – kiểm tra khung add-in trong Excel còn mở không' : Date.now() - t0 > 8000 ? 'Đang chờ Excel ghi…' : 'Đang gửi…');
+    await W(400);
   }
 }
 const TB = { KHONG: ['err', 'Mã này không có trong danh sách cổ đông'], PHIEU: ['err', 'Đây là mã trên PHIẾU, không phải thư mời'], CHOT: ['err', 'Đại hội đã chốt số liệu – không check-in được nữa'], DONG: ['err', 'Mã kết nối đã hết hiệu lực. Quét lại mã kết nối trên máy tính.'] };
-const nutTiep = '<button class="b" id="tiep">Quét người tiếp theo</button>';
-const tiep = () => { dangHoi++; $('kq').innerHTML = ''; $('tay').value = ''; mo(['quet']); tamDung = false; if (cam) $('v').play().catch(() => { }); };
-function the(o) { return `<div class="mt">STT ${esc(o.stt)}</div><div class="ten">${esc(o.ten)}</div><div>${esc(o.cp)} cổ phần</div>`; }
-function ra(c, t, o) { $('kq').innerHTML = (o && o.ten ? the(o) : '') + `<div class="kq ${c}">${esc(t)}</div>` + nutTiep; mo(['kq']); $('tiep').onclick = tiep; if (navigator.vibrate) navigator.vibrate(c === 'ok' ? 80 : [120, 80, 120]); }
-function xem(o) {
-  if (o.kq === 'ROI') return ra('warn', `Đã check-in trước đó${o.luc ? ' lúc ' + o.luc : ''}${o.boi ? ' – ' + o.boi : ''}`, o);
-  if (o.kq === 'UQ') return ra('warn', `Đã khai ủy quyền${o.nhan ? ' cho ' + o.nhan : ''} – mời ra bàn check-in`, o);
-  if (o.kq === 'XONG') { dem++; $('dem').textContent = `Điện thoại này đã check-in ${dem} cổ đông`; return ra(/^(LỖI|CẢNH)/.test(o.kt || '') ? 'warn' : 'ok', 'Đã check-in' + (/^(LỖI|CẢNH)/.test(o.kt || '') ? ' – ' + o.kt : ''), o); }
-  const t = TB[o.kq] || ['err', 'Lỗi: ' + (o.ly || o.kq)]; ra(t[0], t[1], o);
+function cau(o) {                            // kết quả → [màu, câu báo]
+  if (o.kq === 'ROI') return ['warn', `Đã check-in trước đó${o.luc ? ' lúc ' + o.luc : ''}${o.boi ? ' – ' + o.boi : ''}`];
+  if (o.kq === 'UQ') return ['warn', `Đã khai ủy quyền${o.nhan ? ' cho ' + o.nhan : ''} – mời ra bàn check-in`];
+  if (o.kq === 'XONG') return /^(LỖI|CẢNH)/.test(o.kt || '') ? ['warn', 'Đã check-in – ' + o.kt] : ['ok', 'Đã check-in'];
+  return TB[o.kq] || ['err', 'Lỗi: ' + (o.ly || o.kq)];
 }
+const rung = x => { if (navigator.vibrate) navigator.vibrate(x); };
+const tiep = () => { luot++; $('kq').innerHTML = ''; $('tay').value = ''; mo(['quet']); tamDung = false; if (cam) $('v').play().catch(() => { }); };
+function the(o) { return `<div class="mt">STT ${esc(o.stt)}</div><div class="ten">${esc(o.ten)}</div><div>${esc(o.cp)} cổ phần</div>`; }
+function ra(o) { const [c, t] = cau(o); $('kq').innerHTML = (o.ten ? the(o) : '') + `<div class="kq ${c}">${esc(t)}</div><button class="b" id="tiep">Quét người tiếp theo</button>`; mo(['kq']); $('tiep').onclick = tiep; rung(c === 'ok' ? 80 : [120, 80, 120]); }
+
+// ---------- danh sách tải sẵn: quét là hiện tên ngay ----------
+async function taiDS(dau) {
+  const im = () => { }, M = new Map(), S = new Map(); let n = 1;
+  for (let tu = 0; tu < n;) {
+    const o = await (!tu && dau || hoi(await goiTin({ b: 'ds', tu }), im)); if (o.kq !== 'DS' || !o.d.length) return false;
+    n = o.n; tu += o.d.length; o.d.forEach(([stt, ma, ten, cp, tt]) => { const x = { stt, ma, ten, cp, tt }; M.set(ma, x); S.set(+stt, x); });
+  }
+  CHO.forEach(c => { const x = M.get(c.ma); if (x && !x.tt) x.tt = c.xong ? 1 : 3; });
+  DS = M; SO = S; duDS = true; return true;
+}
+async function capNhat() {                   // 45 giây một lần: ai đã check-in ở bàn / điện thoại khác
+  for (; ;) {
+    await W(45000); if (document.hidden) continue;
+    try {
+      const o = await hoi(await goiTin({ b: 'tt' }), () => { }); if (o.kq === 'DONG') return veFile('Mã kết nối đã hết hiệu lực');
+      if (o.kq !== 'TT') continue; khoa = o.khoa; if (!duDS || o.n !== DS.size) { await taiDS(); continue; }
+      const a = new Set(o.r[0]), b = new Set(o.r[1]); DS.forEach(x => { if (x.tt !== 3) x.tt = a.has(x.stt) ? 1 : b.has(x.stt) ? 2 : 0; });
+    } catch (e) { console.warn(e); }
+  }
+}
+
+// ---------- hàng chờ ghi ngầm ----------
+const CHO = []; let dangGui = 0;             // {id, d, ma, stt, ten, st, c, xong, loi}
+const luuCho = () => { try { localStorage.setItem('dhd_q_cho', JSON.stringify({ p: P.p, L: CHO.filter(x => !x.xong && !x.loi).map(x => ({ id: x.id, d: x.d, ma: x.ma, stt: x.stt })) })); } catch (e) { } };
+function veCho() {
+  const doi = CHO.filter(x => !x.xong && !x.loi).length, L = CHO.filter(x => x.loi || !x.xong).concat(CHO.filter(x => x.xong && !x.loi).slice(0, 6));
+  $('cho').hidden = !CHO.length;
+  $('cho').innerHTML = `<b>Đã ghi ${dem}${doi ? ` · đang ghi ${doi} – đừng đóng trang` : ''}</b>` + L.map(x => `<div class="dong ${x.c || 'cho'}"><span>${esc(x.stt)}. ${esc(x.ten)}<br><small>${esc(x.st)}</small></span>${x.loi ? `<button data-x="${x.id}">Đã xem</button>` : ''}</div>`).join('');
+  $('cho').querySelectorAll('button').forEach(b => { b.onclick = () => { const i = CHO.findIndex(x => x.id === b.dataset.x); if (i >= 0) CHO.splice(i, 1); veCho(); }; });
+}
+async function chay() {                      // gửi tối đa 4 lượt cùng lúc
+  while (dangGui < 4) {
+    const x = CHO.slice().reverse().find(y => !y.gui && !y.xong && !y.loi); if (!x) return;
+    x.gui = true; dangGui++;
+    (async () => {
+      let o; try { o = await hoi(x, t => { if (x.st !== t) { x.st = t; veCho(); } }); } catch (e) { o = { kq: 'LOI', ly: e.message }; }
+      const [c, t] = cau(o), m = DS.get(x.ma); x.c = c; x.st = t; if (o.ten) x.ten = o.ten; if (o.stt) x.stt = o.stt;
+      if (o.kq === 'XONG') { x.xong = true; dem++; }
+      if (c !== 'ok') { x.loi = true; rung([200, 100, 200, 100, 200]); }        // phải bấm "Đã xem" mới mất
+      if (m) m.tt = o.kq === 'XONG' || o.kq === 'ROI' ? 1 : o.kq === 'UQ' ? 2 : 0;
+      dangGui--; luuCho(); veCho(); chay();
+    })();
+  }
+}
+async function ghiNgam(o, ma) {
+  const tin = await goiTin({ b: 'ghi', ma: 'CD-' + ma }), m = DS.get(ma); if (m) m.tt = 3;
+  CHO.unshift(Object.assign(tin, { ma, stt: o.stt, ten: o.ten, st: 'Đang gửi…' })); luuCho(); veCho(); chay();
+}
+window.addEventListener('beforeunload', e => { if (CHO.some(x => !x.xong && !x.loi)) { e.preventDefault(); e.returnValue = ''; } });
+
 async function traCuu(ma) {
-  if (tamDung) return; tamDung = true; mo(['kq']);
-  const bao = t => { $('kq').innerHTML = `<div class="kq cho">${esc(t)}</div><button id="huy">Hủy</button>`; $('huy').onclick = tiep; };
-  bao('Đang tìm…'); const o = await hoi({ b: 'tim', ma }, bao); if (!o) return;
-  if (o.kq !== 'CHUA') return xem(o);
-  $('kq').innerHTML = the(o) + '<div class="kq cho">Đối chiếu CCCD với tên cổ đông</div><button class="p" id="dung">Đúng người – Check-in</button><button id="sai">Không đúng / quay lại</button>'; if (navigator.vibrate) navigator.vibrate(50);
+  if (tamDung) return; tamDung = true;
+  const my = ++luot, s = chuan(ma), c = /^(hd|bk|bq|cd)-(\S+)$/.exec(s);
+  if (c && c[1] !== 'cd') return ra({ kq: 'PHIEU' });
+  const x = c ? DS.get(c[2]) : /^\d{1,4}$/.test(s) ? SO.get(+s) : DS.get(s); let o;
+  if (x) {
+    if (x.tt === 3) return ra(Object.assign({}, x, { kq: 'ROI', boi: 'vừa quét trên điện thoại này, đang ghi' }));
+    o = Object.assign({}, x, { kq: khoa ? 'CHOT' : ['CHUA', 'ROI', 'UQ'][x.tt] });
+  } else {                                   // chưa tải xong danh sách, hoặc cổ đông mới thêm → hỏi máy tính
+    mo(['kq']); const bao = t => { $('kq').innerHTML = `<div class="kq cho">${esc(t)}</div><button id="huy">Hủy</button>`; $('huy').onclick = tiep; };
+    bao('Đang tìm…'); o = await hoi(await goiTin({ b: 'tim', ma }), bao, () => my !== luot); if (!o) return;
+  }
+  if (o.kq !== 'CHUA') return ra(o);
+  const m = x ? x.ma : o.ma || (c ? c[2] : s);
+  $('kq').innerHTML = the(o) + '<div class="kq cho">Đối chiếu CCCD với tên cổ đông</div><button class="p" id="dung">Đúng người – Check-in</button><button id="sai">Không đúng / quay lại</button>'; mo(['kq']); rung(50);
   $('sai').onclick = tiep;
-  $('dung').onclick = async () => {
-    const b2 = t => { $('kq').innerHTML = the(o) + `<div class="kq cho">${esc(t)}</div>`; };       // đã bấm ghi thì phải chờ kết quả, không cho bỏ ngang
-    b2('Đang ghi…'); const k = await hoi({ b: 'ghi', ma }, b2); if (k) xem(k);
-  };
+  $('dung').onclick = () => { $('dung').disabled = true; ghiNgam(o, m).then(tiep); };       // ghi ngầm, quét người tiếp theo ngay
 }
 // ---------- camera ----------
 async function taoDoc() {
@@ -97,7 +156,7 @@ async function batCam() {
   } catch (e) { $('camtt').textContent = 'Không mở được camera: ' + (e.name === 'NotAllowedError' ? 'bạn chưa cho phép dùng camera' : e.message) + '. Có thể gõ STT bên dưới.'; }
 }
 async function vong() {
-  for (; ;) { await W(180); if (tamDung || document.hidden || $('v').readyState < 2) continue; let t; try { t = await det($('v')); } catch (e) { continue; } if (t && !tamDung) traCuu(t.trim().slice(0, 100)); }
+  for (; ;) { await W(120); if (tamDung || document.hidden || $('v').readyState < 2) continue; let t; try { t = await det($('v')); } catch (e) { continue; } if (t && !tamDung) traCuu(t.trim().slice(0, 100)); }
 }
 const giuSang = async () => { try { if (navigator.wakeLock && !document.hidden) await navigator.wakeLock.request('screen'); } catch (e) { } };
 document.addEventListener('visibilitychange', () => { giuSang(); if (!document.hidden && cam && !tamDung) $('v').play().catch(() => { }); });
@@ -114,10 +173,17 @@ $('batdau').onclick = async () => {
   if (!m || !window.crypto || !crypto.subtle) { mo(['kq']); $('kq').innerHTML = '<div class="kq err">Địa chỉ không đủ mã kết nối. Dùng camera quét lại mã trên máy tính.</div>'; return; }
   try { $('nv').value = localStorage.getItem('dhd_q_nv') || ''; } catch (e) { }
   P = { id: m[1], key: await QM.key(m[2]), p: await QM.phong(m[2]) };
-  $('file').textContent = 'Đang kết nối máy tính…';
-  const o = await hoi({ b: 'chao' }, t => { $('file').textContent = t; }); if (!o) return;
-  if (o.kq !== 'OK') { mo(['kq']); const t = TB[o.kq] || ['err', o.ly || o.kq]; $('kq').innerHTML = `<div class="kq ${t[0]}">${esc(t[1])}</div>`; $('file').textContent = ''; return; }
-  $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); $('file').textContent = 'File: ' + (o.file || '') + (o.khoa ? ' – ĐÃ CHỐT' : '');
+  const L = $('file'); L.textContent = 'Đang kết nối máy tính…';
+  const ds0 = hoi(await goiTin({ b: 'ds', tu: 0 }), () => { }), o = await hoi(await goiTin({ b: 'chao' }), t => { L.textContent = t; });   // hỏi cùng lúc cho nhanh
+  if (o.kq !== 'OK') { mo(['kq']); const t = cau(o); $('kq').innerHTML = `<div class="kq ${t[0]}">${esc(t[1])}</div>`; L.textContent = ''; return; }
+  $('cty').textContent = 'Check-in · ' + (o.cty || 'ĐHĐCĐ'); khoa = o.khoa;
+  window.veFile = t => { L.textContent = 'File: ' + (o.file || '') + (khoa ? ' – ĐÃ CHỐT' : '') + ' · ' + t; };
+  veFile('đang tải danh sách…');
+  // lượt chưa ghi xong lần trước (trang bị đóng giữa chừng) → gửi tiếp, cùng số lượt nên không ghi trùng
+  try { const c = JSON.parse(localStorage.getItem('dhd_q_cho') || 'null'); if (c && c.p === P.p) c.L.forEach(x => CHO.push(Object.assign(x, { ten: 'gửi tiếp lượt cũ', st: 'Đang gửi…' }))); } catch (e) { }
+  veCho(); chay();
+  let ok = false; try { ok = await taiDS(ds0); } catch (e) { console.warn(e); }
+  veFile(ok ? `${DS.size} cổ đông, sẵn sàng` : 'chưa tải được danh sách, quét sẽ chậm hơn'); capNhat();
 })();
 </script>
 </body>

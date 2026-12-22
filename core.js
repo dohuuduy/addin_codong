@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.23.0';
+const APP_VER = '1.24.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -170,6 +170,8 @@ async function write(list) {
       }));
     });
     if (bad.length) throw new Error(`Không ghi: ${[...new Set(bad)].join(', ')} là ô tự tính (có công thức) – chỉ được sửa ô nhập.`);
+    // ghi nhiều ô nhưng Excel chỉ tính lại MỘT lần (nếu không, mỗi ô ghi là một lần tính lại cả file ~0,4 giây)
+    if (list.length > 1 && apiOk('ExcelApi', '1.6')) ctx.workbook.application.suspendApiCalculationUntilNextSync();
     rs.forEach((r, k) => { r.values = list[k][2]; });
     await ctx.sync();
   });
