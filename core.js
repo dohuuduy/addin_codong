@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.33.0';
+const APP_VER = '1.34.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -188,16 +188,6 @@ async function go(sheet, addr) {
     });
   } catch (e) { fail(e); }
 }
-// Ghi 1 dòng vào 14_NHAT_KY (dòng trống đầu tiên trong B5:B104)
-async function logNK(area, content, reason, file) {
-  try {
-    const r = await read({ b: [SH.NK, 'B5:B104'] });
-    const i = r.b.findIndex(v => v[0] === '' || v[0] == null);
-    if (i < 0) { msg('Nhật ký 14_NHAT_KY đã đầy 100 dòng – không ghi thêm được.', 'warn'); return; }
-    const row = 5 + i;
-    await write([[SH.NK, `B${row}:G${row}`, [[nowSerial(), S.user || '', area || '', content || '', reason || '', file || '']]]]);
-  } catch (e) { console.warn('logNK', e); }
-}
 // ---- Sức chứa động: số dòng các sheet theo danh sách cổ đông từng năm ----
 // Mỗi vùng: [sheet, dòng đầu, dòng cuối mặc định]. Dòng cuối thật được dò theo công thức ở cột A.
 const CAP_BLOCKS = [['02_CO_DONG', 5, 619], ['02B_CHECKIN', 6, 620], ['04_DANG_KY', 6, 305], ['05_KP_HDQT', 6, 305], ['06_KP_BKS', 6, 305],
@@ -295,6 +285,7 @@ async function loadState() {
   const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'], bau: [SH.TT, 'A15:B15'] });
   S.bau = String(r.bau[0][0]).startsWith('Kỳ này có bầu') ? bauMode(r.bau[0][1]) : 'both';
   S.locked = r.st[0][0] === 'ĐÃ CHỐT';
+  ribbonBau();
   const b = $('lockBadge'); b.hidden = false;
   const ky = typeof KY === 'function' ? KY() : null, kh = typeof KHOA === 'function' ? KHOA() : null;
   b.className = 'chip ' + (S.locked ? 'err' : 'ok');
@@ -338,6 +329,7 @@ const MENU = [
 ];
 function page(id, def) { PAGES[id] = def; }
 function buildMenu() {
+  S.bauVe = S.bau;                              // menu đang vẽ theo lựa chọn bầu cử nào (xem refresh)
   $('menu').innerHTML = MENU.map(([g, ids]) => { const L = ids.filter(id => PAGES[id] && pageOn(id)); return L.length ? `<h4>${esc(g)}</h4>` +
     L.map(id => `<a data-p="${id}" class="${id === S.page ? 'on' : ''}">${esc(PAGES[id].title)}</a>`).join('') : ''; }).join('') +
     (S.bau === 'none' ? '<div class="small muted" style="padding:6px 8px">Kỳ này không bầu cử – các màn bầu cử đã ẩn (đổi ở Thiết lập đại hội, B15).</div>' : '');
@@ -346,9 +338,12 @@ function buildMenu() {
 }
 // Thứ tự các bước (theo menu) để đi Trước/Sau; lịch sử để Quay lại
 const ORDER = () => MENU.flatMap(([, ids]) => ids).filter(id => PAGES[id] && pageOn(id));
+// bước còn hiện gần nhất phía sau một bước đã ẩn
+const buocKe = id => { const L = MENU.flatMap(([, ids]) => ids); return L.slice(L.indexOf(id) + 1).find(x => PAGES[x] && pageOn(x)) || 'home'; };
 const groupOf = id => (MENU.find(([, ids]) => ids.includes(id)) || [''])[0];
 const HIST = [];
 function back() {
+  while (HIST.length && !pageOn(HIST[HIST.length - 1][0])) HIST.pop();      // vừa đổi sang kỳ không bầu cử
   if (!HIST.length) return;
   const [id, arg] = HIST.pop(); show(id, arg, true);
 }
@@ -380,11 +375,13 @@ async function show(id, arg, isBack) {
   const v = $('view'); v.innerHTML = ''; msg('');
   if (WIN) { try { await brPull(); } catch (e) { fail(e); } }
   try { await loadState(); } catch (e) { fail(e); }
-  if (!pageOn(id)) { id = 'home'; arg = undefined; }   // màn bầu cử bị ẩn khi kỳ này không bầu
+  let boQua = '';
+  if (!pageOn(id)) { boQua = PAGES[id].title; id = buocKe(id); arg = undefined; }   // kỳ không bầu cử: bỏ qua, đi thẳng tới bước kế
   S.page = id; S.arg = arg; S.pageObj = PAGES[id];
   $('ttl').textContent = PAGES[id].title;
   $('menu').hidden = !WIN;                 // cửa sổ lớn: menu luôn hiện bên trái
   buildMenu(); buildNav();
+  if (boQua) msg(`Kỳ này không bầu cử – đã bỏ qua bước "${boQua}".`, 'info');
   try { await PAGES[id].mount(v, arg); } catch (e) { fail(e); }
   window.scrollTo(0, 0);
   syncSheet();
@@ -427,7 +424,14 @@ async function syncSheet() {
 }
 async function refresh(quiet) {
   if (!S.pageObj) return;
-  try { await loadState(); if (S.pageObj.load) await S.pageObj.load(quiet); } catch (e) { if (!quiet) fail(e); }
+  try {
+    await loadState();
+    if (S.bauVe !== S.bau) {                    // vừa đổi "Kỳ này có bầu cử" (cả khi chọn ngay trên sheet) → vẽ lại menu, thanh bước
+      if (!pageOn(S.page)) return show(S.page, undefined, true);
+      buildMenu(); buildNav();
+    }
+    if (S.pageObj.load) await S.pageObj.load(quiet);
+  } catch (e) { if (!quiet) fail(e); }
 }
 let chgTimer = null;
 function onSheetChanged() { clearTimeout(chgTimer); chgTimer = setTimeout(() => refresh(true), 600); if (!WIN) brNotifyChanged(); }
@@ -484,6 +488,7 @@ Office.onReady(async () => {
   S.ready = true;
   const p = new URLSearchParams(location.search).get('p');
   show(S.goPage ? S.goPage[0] : (p || 'home'), S.goPage ? S.goPage[1] : undefined);
+  if (!WIN) nkTheoDoi().catch(e => console.warn('nkTheoDoi', e));
   if (!WIN) nqTuNhan().catch(e => console.warn('nqTuNhan', e));
 });
 
@@ -530,6 +535,16 @@ async function theRibbon() {
     });
   } catch (e) { console.warn('theRibbon', e); }      // khung vừa nạp lại (F5, cập nhật): thẻ đã có sẵn, Excel không cho tạo lần hai
   await Office.ribbon.requestUpdate({ tabs: [{ id: 'DHD.The', visible: true }] });
+  RB.co = true; ribbonBau();
+}
+// Kỳ không bầu cử (hoặc chỉ bầu một nhóm): làm mờ nút bầu cử tương ứng trên thẻ ĐHĐCĐ
+const RB = { co: false, bau: '' };
+function ribbonBau() {
+  if (WIN || !RB.co || !S.bau || RB.bau === S.bau) return;
+  RB.bau = S.bau;
+  const mo = { kph: bauHas('hdqt'), kpb: bauHas('bks'), ketqua: S.bau !== 'none' };
+  Office.ribbon.requestUpdate({ tabs: [{ id: 'DHD.The', groups: [{ id: 'DHD.TheG2', controls: Object.keys(mo).map(k => ({ id: 'DHD.The_' + k, enabled: mo[k] })) }] }] })
+    .catch(e => { RB.bau = ''; console.warn('ribbonBau', e); });
 }
 
 // ===== Bảng danh sách sắp xếp được (v1.14) – dùng ở Check-in, Kiểm phiếu, Kiểm phiếu biểu quyết =====

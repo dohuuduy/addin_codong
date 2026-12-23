@@ -100,7 +100,7 @@ async function ksUpgrade() {
 }
 
 page('kiemsoat', {
-  title: 'Kiểm soát bầu cử',
+  title: 'Kiểm soát số liệu',
   async mount(el) {
     el.innerHTML = `<div id="ksSum"></div>
       <div class="seg" id="ksF"><button data-f="pb" class="on">Cần xử lý</button><button data-f="all">Tất cả</button></div>
@@ -120,17 +120,18 @@ page('kiemsoat', {
   },
   render() {
     const sheetNames = Object.values(SH);
-    let html = '';
+    let html = '', an = 0;
     for (const { row, v } of this.d) {
       if (v[0] !== '' && !isNum(v[0])) { html += `<h3>${esc(v[0])}</h3>`; continue; }
       if (!v[2]) continue;
-      const st = v[5];
+      const st = v[5]; if (st === 'KHÔNG ÁP DỤNG') { an++; continue; }      // kỳ này không có phần đó
       if (this.f === 'pb' && !['KHÔNG HỢP LỆ', 'CẢNH BÁO'].includes(st)) continue;
       const target = sheetNames.find(s => String(v[6]).includes(s) || String(v[2]).includes(s));
       html += `<div class="item" data-row="${row}" data-s="${esc(target || '')}"><b>${esc(v[0])}.</b> ${esc(v[2])} ${chip(st)}
         <small>${v[3] ? 'Căn cứ: ' + esc(v[3]) + ' · ' : ''}Giá trị: ${esc(typeof v[4] === 'number' ? (v[4] > 0 && v[4] < 1.5 && !Number.isInteger(v[4]) ? fmtP(v[4]) : fmtN(v[4])) : v[4])}<br>${esc(v[6])}</small></div>`;
     }
     $('ksList').innerHTML = html.replace(/(<h3>[^<]*<\/h3>)(?=<h3>|$)/g, '') || '<div class="banner ok">Không có mục cần xử lý.</div>';
+    if (an && this.f === 'all') $('ksList').insertAdjacentHTML('beforeend', `<div class="small muted">Đã ẩn ${an} mục không áp dụng cho kỳ này.</div>`);
     $('ksList').querySelectorAll('.item').forEach(d => d.onclick = () => {
       const s = d.dataset.s;
       const map = { [SH.UV]: 'ungvien', [SH.TT]: 'setup', [SH.CD]: 'codong', [SH.DK]: 'phieu', [SH.KPH]: 'kiemphieu', [SH.KPB]: 'kiemphieu', [SH.BC]: 'thamdu' };

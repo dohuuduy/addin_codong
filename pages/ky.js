@@ -64,7 +64,7 @@ page('ky', {
     const ex = await sheetsExist([SH.TTR, SH.KBQ]); this.hasTT = ex[SH.TTR] && ex[SH.KBQ];
     const r = await read(Object.assign({
       cd: [SH.CD, `B5:B${R(SH.CD)}`], ci: [SH.CI, `E6:E${R(SH.CI)}`], h: [SH.KPH, `B6:B${R(SH.KPH)}`], b: [SH.KPB, `B6:B${R(SH.KPB)}`],
-      lh: [SH.BLH, `B6:B${R(SH.BLH)}`], lb: [SH.BLB, `B6:B${R(SH.BLB)}`], uv: [SH.UV, 'D5:D44'], nk: [SH.NK, 'B5:B104']
+      lh: [SH.BLH, `B6:B${R(SH.BLH)}`], lb: [SH.BLB, `B6:B${R(SH.BLB)}`], uv: [SH.UV, 'D5:D44'], nk: [SH.NK, `B5:B${await nkCuoi()}`]
     }, this.hasTT ? { t: [SH.TTR, 'B6:B35'], k: [SH.KBQ, `B${KBQ_FIRST}:B${R(SH.KBQ)}`] } : {}));
     const n = x => (r[x] || []).filter(v => v[0] !== '' && v[0] != null).length;
     return { cd: n('cd'), ci: n('ci'), bau: n('h') + n('b') + n('lh') + n('lb'), uv: n('uv'), nk: n('nk'), t: n('t'), bq: n('k') };

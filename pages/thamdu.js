@@ -35,7 +35,10 @@ page('thamdu', {
   async save() {
     if (!requireUser()) return;
     try {
-      await write([[SH.BC, 'C5:C7', [[Number($('tdLan').value)], [inputToSerial($('tdChot').value)], [$('tdNguoi').value]]]]);
+      const m = [Number($('tdLan').value), inputToSerial($('tdChot').value), $('tdNguoi').value], g = (await read({ v: [SH.BC, 'C5:C7'] })).v.map(v => v[0]);
+      await write([[SH.BC, 'C5:C7', m.map(x => [x])]]);
+      const doi = nkDoi([['Lần triệu tập', g[0], m[0]], ['Thời điểm chốt số liệu', fmtDT(g[1]), fmtDT(m[1])], ['Người lập báo cáo', g[2], m[2]]]);
+      if (doi) await logNK('02C_BC_THAM_DU!C5:C7', doi);
       await this.load(); msg('Đã lưu thông tin báo cáo tham dự.', 'ok');
     } catch (e) { fail(e); }
   }

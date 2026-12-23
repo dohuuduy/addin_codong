@@ -77,7 +77,10 @@ page('ungvien', {
         [SH.UV, `A${x.row}:F${x.row}`, [[stt, nhom, ma, ten, $('ueDv').value, $('ueGc').value]]],
         [SH.UV, `J${x.row}:L${x.row}`, [[nhom === 'HĐQT' ? $('ueLoai').value : '', inputToSerial($('ueNgay').value), nhom === 'BKS' ? $('ueXn').value : '']]]
       ]);
-      if (isNew) await logNK('03_UNG_VIEN', `Thêm ứng viên ${nhom} ${ma} – ${ten}`, '');
+      const doi = isNew ? '' : nkDoi([['Nhóm', x.nhom, nhom], ['Mã', x.ma, ma], ['Họ tên', x.ten, ten], ['Đơn vị đề cử', x.dv, $('ueDv').value], ['Ghi chú', x.gc, $('ueGc').value],
+        ['Loại TV', x.loai, nhom === 'HĐQT' ? $('ueLoai').value : ''], ['Ngày CBTT', x.ngay, inputToSerial($('ueNgay').value), 'date'], ['Xác nhận tiêu chuẩn', x.xn, nhom === 'BKS' ? $('ueXn').value : '']]);
+      if (isNew) await logNK('03_UNG_VIEN', `Thêm ứng viên ${nhom} ${ma} – ${ten}`);
+      else if (doi) await logNK(`03_UNG_VIEN dòng ${x.row}`, `Sửa ứng viên ${x.ma} – ${x.ten}. ${doi}`);
       $('uvEdit').hidden = true; await this.load();
       msg(isNew ? 'Đã thêm ứng viên. Bấm "Sắp xếp ABC" để đưa về đúng thứ tự vần.' : 'Đã lưu ứng viên.', 'ok');
     } catch (e) { fail(e); }

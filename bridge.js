@@ -8,7 +8,7 @@ const BR_CHUNK = 30000;
 const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_phan', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'dhd_ptpl', 'Office.AutoShowTaskpaneWithDocument'];
 
 // Kiểm tra bộ API. Trong cửa sổ lớn, Office luôn trả lời "không có ExcelApi" dù Excel có đủ → hỏi taskpane (BR.api)
-const BR_API = ['1.6', '1.9', '1.13'];
+const BR_API = ['1.6', '1.9', '1.13', '1.14'];
 function apiOk(set, ver) { if (WIN && set === 'ExcelApi') return !BR.api || BR.api[ver] !== false; try { return Office.context.requirements.isSetSupported(set, ver); } catch (e) { return true; } }
 
 // ---------- gửi/nhận có chia nhỏ (thông điệp lớn bị giới hạn) ----------
@@ -196,7 +196,7 @@ async function brFromChild(o) {
       const u = Uint8Array.from(atob(o.b64), c => c.charCodeAt(0));
       saveBlob(new Blob([u], { type: o.type || 'application/octet-stream' }), o.name); return reply({ ok: true });
     }
-    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'datPhan'].includes(o.name)) {
+    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'datPhan', 'logNK'].includes(o.name)) {
       const u0 = S.user; if (o.user) S.user = o.user;
       try { return reply({ ok: true, res: await window[o.name](...(o.args || [])) }); } finally { S.user = u0; }
     }

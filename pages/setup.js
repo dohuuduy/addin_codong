@@ -12,8 +12,8 @@ const OPT = {
   nguongBKS: ['Không áp dụng – chỉ bầu lại khi bằng phiếu (LDN Đ148.3)', 'Áp dụng như HĐQT (theo Quy chế)']
 };
 const SETUP_GROUPS = [
-  ['Thông tin đại hội và cổ phần', [[4, 'text'], [5, 'date'], [15, 'sel', BAU_OPTS], [6, 'int'], [7, 'int'], [8, 'ro'], [9, 'int'], [10, 'int'], [11, 'ro'], [12, 'rop'], [13, 'ro'], [14, 'ro']]],
-  ['Cấu hình bầu cử', [[17, 'text'], [18, 'text'], [19, 'sel', OPT.coKhong], [20, 'text']]],
+  ['Thông tin đại hội và cổ phần', [[4, 'text'], [5, 'date'], [17, 'text'], [15, 'sel', BAU_OPTS], [6, 'int'], [7, 'int'], [8, 'ro'], [9, 'int'], [10, 'int'], [11, 'ro'], [12, 'rop'], [13, 'ro'], [14, 'ro']]],
+  ['Cấu hình bầu cử', [[18, 'text'], [19, 'sel', OPT.coKhong], [20, 'text']]],
   ['Tiêu chí phiếu bầu (theo Quy chế)', [[22, 'ro'], [23, 'sel', OPT.khlKad], [24, 'sel', OPT.khlHl], [25, 'sel', OPT.khlKad], [26, 'sel', OPT.khlKad], [27, 'sel', OPT.khlKad], [28, 'sel', OPT.khlKad], [29, 'sel', OPT.danhDau]]],
   ['Điều kiện trúng cử / chia đều', [[50, 'pct'], [51, 'sel', OPT.soSanh], [52, 'sel', OPT.mauSo], [53, 'sel', OPT.bauLai], [54, 'sel', OPT.soLe], [55, 'sel', OPT.soChia], [56, 'sel', OPT.nguongBKS]]],
   // v1.18: thành phần ký chia 3 nhóm; Đoàn chủ tịch và Ban thư ký bổ sung ở 01_THONG_TIN dòng 58–66 (ensureKyRows)
@@ -22,6 +22,8 @@ const SETUP_GROUPS = [
   ['Ban thư ký đại hội', [[37, 'text', 'Thư ký – Trưởng ban thư ký'], [65, 'text'], [66, 'text']], 'sub'],
   ['Ban kiểm phiếu', [[38, 'text'], [39, 'text'], [40, 'text'], [41, 'text'], [42, 'text']], 'sub']
 ];
+// ô chỉ dùng khi có bầu cử → ẩn theo lựa chọn ở B15 (9: riêng HĐQT; 10, 56: riêng BKS)
+const BAU_O = r => r === 9 ? 'hdqt' : r === 10 || r === 56 ? 'bks' : (r >= 18 && r <= 29) || (r >= 50 && r <= 55) ? 'co' : '';
 const KY_ROWS = [['THÀNH PHẦN KÝ BỔ SUNG – ĐOÀN CHỦ TỊCH, BAN THƯ KÝ', '', 'Chủ tọa (B36) là Chủ tịch đoàn; Thư ký (B37) là Trưởng ban thư ký'],
   ...[1, 2, 3, 4, 5, 6].map(i => [`Thành viên Đoàn chủ tịch ${i}`, '', i === 1 ? 'Để trống nếu không có – biến Word {#doan_chu_tich}' : '']),
   ...[1, 2].map(i => [`Thành viên Ban thư ký ${i}`, '', i === 1 ? 'Để trống nếu không có – biến Word {#ban_thu_ky}' : ''])];   // A58:C66
@@ -133,7 +135,7 @@ page('setup', {
   async load(quiet) {
     if (quiet && this.dirty()) return; // đang sửa thì không ghi đè
     const r = await read({ a: [SH.TT, 'A1:C66'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
-    this.vals = {}; this.nPhieu = r.kp.filter(x => x[0] !== '').length + r.kb.filter(x => x[0] !== '').length;
+    this.vals = {}; this.nhan = {}; this.nPhieu = r.kp.filter(x => x[0] !== '').length + r.kb.filter(x => x[0] !== '').length;
     let html = this.nPhieu ? `<div class="banner warn">Đã nhập ${this.nPhieu} phiếu bầu. Đổi số thành viên cần bầu (B9/B10) hoặc tiêu chí phiếu sẽ làm thay đổi kết quả các phiếu đã nhập.</div>` : '';
     const kyOk = String(r.a[57][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG');
     for (const [g, fs, lv] of SETUP_GROUPS) {
@@ -142,7 +144,7 @@ page('setup', {
       for (const f of fs) {
         if (f[0] > 56 && !kyOk) continue;                                   // file chưa có khối dòng 58–66
         const row = f[0], v = r.a[row - 1][1], lab = (f[1] === 'text' && f[2]) || r.a[row - 1][0], hint = r.a[row - 1][2];
-        this.vals[row] = v;
+        this.vals[row] = v; this.nhan[row] = lab;
         let inp;
         if (f[1] === 'sel') inp = `<select data-r="${row}">${selOpts(f[2], v)}</select>`;
         else if (f[1] === 'date') inp = `<input type="date" data-r="${row}" value="${serialToInputDate(v)}">`;
@@ -157,6 +159,13 @@ page('setup', {
     $('stForm').innerHTML = '<div>' + html + '</div>';
     $('stForm').querySelectorAll('[data-r]').forEach(i => i.oninput = i.onchange = () => i.closest('.field').classList.toggle('changed', this.changedVal(i) !== undefined));
     this.types = {}; SETUP_GROUPS.forEach(g => g[1].forEach(f => this.types[f[0]] = f[1]));
+    const b15 = $('stForm').querySelector('[data-r="15"]'); if (b15) b15.addEventListener('change', () => this.anBau(bauMode(b15.value)));
+    this.anBau(b15 ? bauMode(b15.value) : S.bau);
+  },
+  // kỳ không bầu cử: bỏ hẳn các ô, nhóm về bầu cử khỏi màn Thiết lập (đổi lựa chọn thì hiện lại ngay)
+  anBau(b) {
+    $('stForm').querySelectorAll('.field[data-f]').forEach(d => { const c = BAU_O(+d.dataset.f); d.hidden = !!c && (c === 'co' ? b === 'none' : !(b === 'both' || b === c)); });
+    $('stForm').querySelectorAll('h3').forEach(h => { const L = [...(h.nextElementSibling || h).querySelectorAll('.field[data-f]')]; h.hidden = L.length > 0 && L.every(d => d.hidden); });
   },
   // trả về giá trị mới nếu khác giá trị trong sheet, ngược lại undefined
   changedVal(i) {
@@ -173,7 +182,7 @@ page('setup', {
   async save() {
     if (!requireUser()) return;
     if (S.locked) return requireUnlocked();
-    const list = [], names = [];
+    const list = [], names = [], doi = [];
     const bIn = document.querySelector('#stForm [data-r="15"]'), newBau = bIn ? bauMode(bIn.value) : S.bau;
     const has = g => newBau === 'both' || newBau === g;
     for (const i of document.querySelectorAll('#stForm [data-r]')) {
@@ -182,7 +191,7 @@ page('setup', {
       if ((t === 'int') && nv !== '' && (!Number.isInteger(nv) || nv < 0)) return msg(`B${r}: phải là số nguyên ≥ 0`, 'err');
       if ((r === 9 && has('hdqt')) || (r === 10 && has('bks'))) { if (nv === '' || nv < 1) return msg(`B${r}: số thành viên cần bầu phải ≥ 1`, 'err'); }
       if (t === 'pct' && nv !== '' && (nv < 0 || nv > 1)) return msg(`B${r}: tỷ lệ phải từ 0 đến 100%`, 'err');
-      list.push([SH.TT, `B${r}`, [[nv]]]); names.push(`B${r}`);
+      list.push([SH.TT, `B${r}`, [[nv]]]); names.push(`B${r}`); doi.push([`B${r} ${this.nhan[r]}`, this.vals[r], nv, t]);
     }
     if (names.includes('B15')) for (const [g, r, ten] of [['hdqt', 9, 'HĐQT'], ['bks', 10, 'BKS']]) {      // chuyển sang có bầu cử thì phải có số ghế
       const i = document.querySelector(`#stForm [data-r="${r}"]`); if (has(g) && i && !(num(Number(i.value)) >= 1)) { i.focus(); return msg(`Kỳ này có bầu ${ten}: nhập số thành viên cần bầu (B${r}) rồi lưu.`, 'err'); }
@@ -190,7 +199,7 @@ page('setup', {
     if (!list.length) return msg('Không có thay đổi.', 'info');
     try {
       await write(list);
-      await logNK('01_THONG_TIN ' + names.join(','), 'Sửa thiết lập qua add-in', '');
+      await logNK('01_THONG_TIN ' + names.join(','), 'Sửa thiết lập. ' + nkDoi(doi));
       await this.load();
       if (names.includes('B15')) { await loadState(); buildMenu(); buildNav(); }   // hiện/ẩn các màn bầu cử ngay
       const thieu = [['hdqt', 9], ['bks', 10]].filter(([g, r]) => has(g) && !(num(this.vals[r]) >= 1)).map(x => 'B' + x[1]);

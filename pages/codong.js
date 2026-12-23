@@ -186,15 +186,15 @@ page('codong', {
     $('ceSave').onclick = async () => {
       if (!requireUser() || !requireUnlocked()) return;
       const ma = $('ceMa').value.trim(), ten = $('ceTen').value.trim(), cp = $('ceCp').value === '' ? '' : Number($('ceCp').value);
-      const dk = $('ceDk').value.trim(), sdt = $('ceSdt').value.trim(), dc = $('ceDc').value.trim(), lk = $('ceLk').checked ? 'x' : '';
+      const dk = $('ceDk').value.trim(), sdt = $('ceSdt').value.trim(), dc = $('ceDc').value.trim(), lk = $('ceLk').checked ? 'x' : '', gc = $('ceGc').value;
       if (!ma || !ten) return msg('Nhập đủ mã và tên.', 'err');
       if (cp !== '' && (!Number.isInteger(cp) || cp < 0)) return msg('Số CP phải là số nguyên ≥ 0', 'err');
       if (this.rows.some(r => r.row !== row && r.ma === ma)) return msg('Mã cổ đông bị trùng với dòng khác.', 'err');
       const dup = dk && this.rows.find(r => r.row !== row && r.dk && digits(r.dk) === digits(dk) && r.dk.toUpperCase() === dk.toUpperCase());
       try {
-        await write([[SH.CD, `B${row}:D${row}`, [[ma, ten, cp]]], [SH.CD, `G${row}`, [[$('ceGc').value]]], [SH.CD, `J${row}:M${row}`, [[dk, sdt, dc, lk]]]]);
-        if (ma !== x.ma || cp !== x.cp) await logNK(`02_CO_DONG dòng ${row}`, `Sửa CĐ ${x.ma} → ${ma}; CP ${x.cp} → ${cp}`, '');
-        if (lk !== x.lk) await logNK(`02_CO_DONG!M${row}`, `${lk ? 'Đánh dấu' : 'Bỏ'} lưu ký: ${ma} – ${ten}`, '');
+        await write([[SH.CD, `B${row}:D${row}`, [[ma, ten, cp]]], [SH.CD, `G${row}`, [[gc]]], [SH.CD, `J${row}:M${row}`, [[dk, sdt, dc, lk]]]]);
+        const doi = nkDoi([['Mã', x.ma, ma], ['Tên', x.ten, ten], ['CP', x.cp, cp], ['ĐKSH', x.dk, dk], ['SĐT', x.sdt, sdt], ['Địa chỉ', x.dc, dc], ['Lưu ký', x.lk, lk], ['Ghi chú', x.gc, gc]]);
+        if (doi) await logNK(`02_CO_DONG dòng ${row}`, `Sửa cổ đông ${x.ma} – ${x.ten}. ${doi}`);
         e.hidden = true; await this.load();
         msg('Đã lưu cổ đông dòng ' + row + (dup ? `\nLưu ý: số ĐKSH trùng với ${dup.stt}. ${dup.ten}` : ''), dup ? 'warn' : 'ok');
       } catch (err) { fail(err); }

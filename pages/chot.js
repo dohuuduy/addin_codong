@@ -24,18 +24,14 @@ page('chot', {
       <div id="chBuoc"></div>
       <div class="card" id="chWhyF" hidden><div class="small" id="chDoGt" hidden></div>
         <div class="field"><label>Mật khẩu khóa kỳ</label><input id="chUpw" type="password" autocomplete="off"></div>
-        <div class="field"><label>Lý do mở chốt (bắt buộc)</label><input id="chWhy"></div>
+        <div class="field"><label>Lý do mở chốt (tự ghi vào nhật ký)</label><input id="chWhy"></div>
       </div>
       <h3>Nhật ký (14_NHAT_KY)</h3>
-      <div class="card">
-        <div class="field"><label>Sheet / vùng</label><input id="nkD"></div>
-        <div class="field"><label>Nội dung thay đổi</label><input id="nkE"></div>
-        <div class="field"><label>Lý do / căn cứ</label><input id="nkF"></div>
-        <div class="field"><label>Bản sao file đã lưu</label><input id="nkG"></div>
-        <div class="field"><label>Xác nhận</label><input id="nkH"></div>
-        <button class="btn blue" id="nkAdd">Ghi nhật ký</button>
-      </div>
-      <div id="nkList"></div>`;
+      <div class="small muted">Add-in tự ghi: ai, lúc nào, sửa gì, giá trị trước và sau – kể cả khi sửa thẳng trên sheet. Không cần nhập gì thêm.</div>
+      <div id="nkLoi"></div>
+      <div id="nkList" style="margin-top:6px"></div>
+      <details class="small" style="margin-top:6px"><summary>Thêm ghi chú (nếu cần)</summary>
+        <div class="row" style="margin-top:4px"><input id="nkE" placeholder="VD: Đoàn chủ tịch thống nhất kiểm lại phiếu số 12"><button class="btn auto" id="nkAdd">Ghi</button></div></details>`;
     $('chLock').onclick = () => this.lock();       // tự chặn bấm chồng (this.dangChot)
     $('chUnlock').onclick = () => this.unlock();
     $('nkAdd').onclick = () => this.addLog();
@@ -43,9 +39,10 @@ page('chot', {
     await this.load();
   },
   async load(quiet) {
-    const r = await read({
+    if (!quiet) await nkXa();                      // các ô vừa sửa trên sheet còn đang gom → ghi luôn để thấy ngay
+    const nkN = await nkCuoi(), r = await read({
       tt: [SH.TT, 'B44:B47'], qh: [SH.KQH, 'Q6:Q37'], jh: [SH.KQH, 'J6:J25'], qb: [SH.KQB, 'Q6:Q37'], jb: [SH.KQB, 'J6:J25'],
-      ks: [SH.KS, 'A3:F3'], nk: [SH.NK, 'A5:H104']
+      ks: [SH.KS, 'A3:F3'], nk: [SH.NK, `A5:H${nkN}`]
     });
     const [b44, b45, b46, b47] = r.tt.map(v => v[0]);
     $('chSt').innerHTML = `<div class="banner ${b45 === 'ĐÃ CHỐT' ? 'err' : 'ok'}">${esc(b45 || 'CHƯA CHỐT')}${b46 ? ' · ' + esc(b46) : ''}${b47 ? ' · ' + esc(fmtDT(b47)) : ''}</div>`;
@@ -103,8 +100,8 @@ page('chot', {
       : 'Mật khẩu này dùng cho sheet lưu trữ qua <b>mọi kỳ sau</b> – ghi lại cẩn thận.';
     if (kh && kh.on) $('chSt').innerHTML += `<div class="banner err small">🔒 Dữ liệu đang KHÓA bằng mật khẩu${kh.boi ? ' – ' + esc(kh.boi) : ''}${kh.luc ? ' · ' + esc(fmtDT(kh.luc)) : ''}</div>`;
     const L = r.nk.map((v, i) => ({ row: 5 + i, v })).filter(x => x.v[1] !== '');
-    this.nkFree = r.nk.findIndex(v => v[1] === '' || v[1] == null);
-    $('nkList').innerHTML = `<div class="small muted">${L.length} / 100 dòng</div>` + L.slice().reverse().map(x =>
+    $('nkLoi').innerHTML = NKS.loi && !(kh && kh.on) ? `<div class="banner warn small">Lần ghi nhật ký gần nhất chưa được: ${esc(NKS.loi)}</div>` : '';
+    $('nkList').innerHTML = `<div class="small muted">${L.length} dòng${L.length > 100 ? ', đang hiện 100 dòng mới nhất (xem đủ ở sheet 14_NHAT_KY)' : ''}</div>` + L.slice(-100).reverse().map(x =>
       `<div class="item"><b>${esc(fmtDT(x.v[1]))}</b> · ${esc(x.v[2])} · <i>${esc(x.v[3])}</i><small>${esc(x.v[4])}${x.v[5] ? ' – ' + esc(x.v[5]) : ''}${x.v[6] ? ' · file: ' + esc(x.v[6]) : ''}${x.v[7] ? ' · ' + esc(x.v[7]) : ''}</small></div>`).join('');
   },
   verNext(ma) { const k = KY() || {}; return (String(k.ma) === String(ma) ? (k.phienBan || 0) : 0) + 1; },
@@ -148,7 +145,7 @@ page('chot', {
       const x = PHANS()[p], on = phanChot(p), thieu = on ? [] : this.phanDk(p);
       return `<div class="item" style="cursor:default"><span class="chip ${on ? 'ok' : 'gray'}">${!on ? 'Chưa chốt' : x.on ? '🔒 Đã chốt' : 'Chốt dở – bấm Mở lại'}</span> <b>${PHAN[p].ten}</b><small>${mo[p]}${on && x.on ? ` · chốt ${esc(fmtDT(x.luc))} · ${esc(x.boi || '')}` : ''}</small>
         ${thieu.map(c => `<small>Còn thiếu: ${esc(c[2] || c[0])}</small>`).join('')}
-        ${on ? `<div class="field" style="margin-top:4px"><input id="chLd_${p}" placeholder="Lý do mở lại (bắt buộc)"></div>` : ''}
+        ${on ? `<div class="field" style="margin-top:4px"><input id="chLd_${p}" placeholder="Lý do mở lại (không bắt buộc)"></div>` : ''}
         <button class="btn auto ${on ? 'danger' : 'blue'}" id="chPh_${p}" style="margin-top:4px" ${thieu.length ? 'disabled' : ''}>${on ? 'Mở lại phần này' : 'Chốt phần này'}</button></div>`;
     }).join('');
     P.forEach(p => { const b = $('chPh_' + p); if (b) b.onclick = () => phanChot(p) ? this.moLai(p) : this.chotPhan(p); });
@@ -166,7 +163,7 @@ page('chot', {
   },
   async moLai(p) {
     if (!requireUser()) return;
-    const ld = $('chLd_' + p).value.trim(); if (!ld) { $('chLd_' + p).focus(); return msg('Nhập lý do mở lại.', 'err'); }
+    const ld = $('chLd_' + p).value.trim();
     try { await loadState(); await this.load(true); } catch (e) { return fail(e); }
     if (this.locked || !phanChot(p)) return;
     // tờ trình đã chốt mà mẫu số còn chạy theo CP dự họp: thêm check-in sẽ làm đổi kết quả đã chốt
@@ -254,19 +251,14 @@ page('chot', {
       await logNK('01_THONG_TIN!B45', dd ? 'PHỤC HỒI SAU LẦN CHỐT BỊ DỪNG' : 'MỞ CHỐT KẾT QUẢ', why);
       const k = KY(); if (k) { k.trangThai = 'MO_LAI'; await sset({ dhd_ky: k }); }
       $('chWhy').value = ''; $('chUpw').value = ''; $('chWhyF').hidden = true; $('chBuoc').innerHTML = '';
-      await refresh(false); msg(dd ? 'Đã phục hồi như trước khi chốt, phần nào đã chốt riêng thì vẫn chốt. Kiểm tra lại rồi chốt lại.' : 'Đã mở chốt toàn bộ các phần – nhớ ghi rõ nội dung sửa vào nhật ký, chốt lại và Lưu (Ctrl+S).', 'warn');
+      await refresh(false); msg(dd ? 'Đã phục hồi như trước khi chốt, phần nào đã chốt riêng thì vẫn chốt. Kiểm tra lại rồi chốt lại.' : 'Đã mở chốt toàn bộ các phần. Mọi chỗ sửa sẽ tự ghi vào nhật ký. Sửa xong nhớ chốt lại và Lưu (Ctrl+S).', 'warn');
     } catch (e) { fail(e); }
   },
   async addLog() {
     if (!requireUser()) return;
     if (KHOA() && KHOA().on) return msg('Dữ liệu kỳ đã khóa – không ghi thêm nhật ký được. Mở chốt nếu thật sự cần.', 'err');
-    if (!$('nkE').value.trim()) return msg('Nhập nội dung thay đổi.', 'err');
-    if (this.nkFree < 0) return msg('Nhật ký đã đầy 100 dòng.', 'err');
-    const row = 5 + this.nkFree;
-    try {
-      await write([[SH.NK, `B${row}:H${row}`, [[nowSerial(), S.user, $('nkD').value, $('nkE').value, $('nkF').value, $('nkG').value, $('nkH').value]]]]);
-      ['nkD', 'nkE', 'nkF', 'nkG', 'nkH'].forEach(id => $(id).value = '');
-      await this.load(true); msg('Đã ghi nhật ký dòng ' + row, 'ok');
-    } catch (e) { fail(e); }
+    const t = $('nkE').value.trim(); if (!t) return msg('Nhập nội dung ghi chú.', 'err');
+    const loi = await logNK('Ghi chú', 'Ghi chú: ' + t); if (loi) return msg('Chưa ghi được: ' + loi, 'err');
+    $('nkE').value = ''; await this.load(true).catch(fail); msg('Đã ghi chú vào nhật ký.', 'ok');
   }
 });

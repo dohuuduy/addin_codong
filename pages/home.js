@@ -10,7 +10,7 @@ page('home', {
       <h3>Ban kiểm soát</h3><div id="hB"></div>
       <h3>Kiểm soát (13_KIEM_SOAT)</h3><div id="hK"></div>
       <h3>Quy trình</h3><div id="hSteps"></div>`;
-    const steps = [
+    this.steps = [
       ['setup', 'Chuẩn bị', 'Thông tin đại hội, số ghế, tiêu chí phiếu, ngưỡng, Ban kiểm phiếu'],
       ['codong', 'Danh sách cổ đông', 'Kiểm tra / nhập danh sách chốt quyền'],
       ['ungvien', 'Ứng viên', 'Nhóm, mã, họ tên, ngày CBTT, loại TV / xác nhận tiêu chuẩn'],
@@ -27,13 +27,15 @@ page('home', {
       ['chot', 'Chốt', 'Chốt từng phần (tham dự, tờ trình, bầu cử), cuối cùng chốt toàn kỳ và lưu trữ'],
       ['ky', 'Kết thúc kỳ, tạo kỳ mới', 'Dọn dữ liệu cũ sau khi chốt; tạo kỳ mới khi nào cần']
     ];
-    $('hSteps').innerHTML = steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
-    $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
     await capCheck();
     try { const m = await ensureBauLink(); if (m) { msg(m + ' Nhớ Lưu (Ctrl+S).', 'ok'); await loadState(); buildMenu(); buildNav(); } } catch (e) { console.warn('ensureBauLink', e); }
     await this.load();
   },
   async load() {
+    // vẽ lại mỗi lần tải: đổi "Kỳ này có bầu cử" thì số bước đổi theo ngay
+    const chu = { setup: 'Thông tin đại hội, thành phần ký biên bản', chot: 'Chốt từng phần (tham dự, tờ trình), cuối cùng chốt toàn kỳ và lưu trữ', kiemsoat: 'Đối chiếu điều kiện, tham dự, tờ trình – xử lý hết mục đỏ' };      // lời dẫn khi không bầu cử
+    $('hSteps').innerHTML = this.steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc((S.bau === 'none' && chu[s[0]]) || s[2])}</small></div></div>`).join('');
+    $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
     const r = await read({
       tt: [SH.TT, 'A1:B14'], qh: [SH.KQH, 'Q6:Q37'], qb: [SH.KQB, 'Q6:Q37'],
       ks: [SH.KS, 'A3:F3'], bl: [SH.BL, 'E3']
@@ -63,7 +65,7 @@ page('home', {
     // theo "Kỳ này có bầu": ẩn khối HĐQT / BKS không bầu
     [['hdqt', 'hH'], ['bks', 'hB']].forEach(([g, id]) => { const on = bauHas(g); $(id).hidden = !on; $(id).previousElementSibling.hidden = !on; });
     $('hK').innerHTML = `<div class="banner ${cls(r.ks[0][5])}">${esc(r.ks[0][5])}</div><div class="small">${esc(r.ks[0][0])}</div>
-      <div class="small muted" style="margin-top:4px">${esc(r.bl[0][0])}</div>
+      ${S.bau === 'none' ? '' : `<div class="small muted" style="margin-top:4px">${esc(r.bl[0][0])}</div>`}
       <button class="btn" style="margin-top:6px" id="hGoKs">Xem chi tiết kiểm soát</button>`;
     $('hGoKs').onclick = () => show('kiemsoat');
   }
