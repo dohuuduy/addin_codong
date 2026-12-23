@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.28.1';
+const APP_VER = '1.29.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -468,6 +468,7 @@ Office.onReady(async () => {
   $('zIn').onclick = () => stepZoom(1); $('zOut').onclick = () => stepZoom(-1);
   $('autoSh').checked = autoSheetOn();
   $('autoSh').onchange = () => { lsSet('dhd_autosheet', $('autoSh').checked ? '1' : '0'); if ($('autoSh').checked) syncSheet(); };
+  if (!WIN) await pbKiemTra();   // có bản mới thì cập nhật xong mới được đọc/ghi sheet
   if (!WIN) try {
     await Excel.run(async ctx => {
       for (const s of WATCH) { try { ctx.workbook.worksheets.getItem(s).onChanged.add(onSheetChanged); } catch (e) { } }
