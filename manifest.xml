@@ -5,7 +5,7 @@
            xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
   <Id>51e3b3b2-9faf-44e3-84b7-ae6c79295cdf</Id>
-  <Version>1.15.0.0</Version>
+  <Version>1.33.0.0</Version>
   <ProviderName>SEAPRIMEXCO</ProviderName>
   <DefaultLocale>vi-VN</DefaultLocale>
   <DisplayName DefaultValue="DHD Check-in"/>
@@ -38,8 +38,10 @@
         <DesktopFormFactor>
           <FunctionFile resid="Home.Url"/>
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
-            <CustomTab id="DHD.Tab">
+            <OfficeTab id="TabHome">
+            <!-- The DHDCD that do core.js tao rieng cho file dai hoi; nut nay chi hien tren Excel cu -->
             <Group id="DHD.Grp1">
+              <OverriddenByRibbonApi>true</OverriddenByRibbonApi>
               <Label resid="Grp1.Label"/>
               <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
               <Control xsi:type="Button" id="DHD.Home">
@@ -48,176 +50,27 @@
                 <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
                 <Action xsi:type="ShowTaskpane"><TaskpaneId>Office.AutoShowTaskpaneWithDocument</TaskpaneId><SourceLocation resid="Home.Url"/></Action>
               </Control>
-              <Control xsi:type="Button" id="DHD.Setup">
-                <Label resid="Setup.Label"/>
-                <Supertip><Title resid="Setup.Label"/><Description resid="Setup.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.setup.16"/><bt:Image size="32" resid="Img.setup.32"/><bt:Image size="80" resid="Img.setup.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_setup</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Codong">
-                <Label resid="Codong.Label"/>
-                <Supertip><Title resid="Codong.Label"/><Description resid="Codong.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.codong.16"/><bt:Image size="32" resid="Img.codong.32"/><bt:Image size="80" resid="Img.codong.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_codong</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Checkin">
-                <Label resid="Checkin.Label"/>
-                <Supertip><Title resid="Checkin.Label"/><Description resid="Checkin.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.icon.16"/><bt:Image size="32" resid="Img.icon.32"/><bt:Image size="80" resid="Img.icon.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_checkin</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Thamdu">
-                <Label resid="Thamdu.Label"/>
-                <Supertip><Title resid="Thamdu.Label"/><Description resid="Thamdu.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.thamdu.16"/><bt:Image size="32" resid="Img.thamdu.32"/><bt:Image size="80" resid="Img.thamdu.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_thamdu</FunctionName></Action>
-              </Control>
             </Group>
-            <Group id="DHD.Grp2">
-              <Label resid="Grp2.Label"/>
-              <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
-              <Control xsi:type="Button" id="DHD.Kph">
-                <Label resid="Kph.Label"/>
-                <Supertip><Title resid="Kph.Label"/><Description resid="Kph.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.kph.16"/><bt:Image size="32" resid="Img.kph.32"/><bt:Image size="80" resid="Img.kph.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_kph</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Kpb">
-                <Label resid="Kpb.Label"/>
-                <Supertip><Title resid="Kpb.Label"/><Description resid="Kpb.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.kpb.16"/><bt:Image size="32" resid="Img.kpb.32"/><bt:Image size="80" resid="Img.kpb.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_kpb</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Ketqua">
-                <Label resid="Ketqua.Label"/>
-                <Supertip><Title resid="Ketqua.Label"/><Description resid="Ketqua.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.ketqua.16"/><bt:Image size="32" resid="Img.ketqua.32"/><bt:Image size="80" resid="Img.ketqua.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_ketqua</FunctionName></Action>
-              </Control>
-            </Group>
-            <Group id="DHD.Grp3">
-              <Label resid="Grp3.Label"/>
-              <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
-              <Control xsi:type="Button" id="DHD.Totrinh">
-                <Label resid="Totrinh.Label"/>
-                <Supertip><Title resid="Totrinh.Label"/><Description resid="Totrinh.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.totrinh.16"/><bt:Image size="32" resid="Img.totrinh.32"/><bt:Image size="80" resid="Img.totrinh.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_totrinh</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Kpbq">
-                <Label resid="Kpbq.Label"/>
-                <Supertip><Title resid="Kpbq.Label"/><Description resid="Kpbq.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.kpbq.16"/><bt:Image size="32" resid="Img.kpbq.32"/><bt:Image size="80" resid="Img.kpbq.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_kpbq</FunctionName></Action>
-              </Control>
-            </Group>
-            <Group id="DHD.Grp4">
-              <Label resid="Grp4.Label"/>
-              <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
-              <Control xsi:type="Button" id="DHD.Kiemsoat">
-                <Label resid="Kiemsoat.Label"/>
-                <Supertip><Title resid="Kiemsoat.Label"/><Description resid="Kiemsoat.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.kiemsoat.16"/><bt:Image size="32" resid="Img.kiemsoat.32"/><bt:Image size="80" resid="Img.kiemsoat.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_kiemsoat</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Word">
-                <Label resid="Word.Label"/>
-                <Supertip><Title resid="Word.Label"/><Description resid="Word.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.word.16"/><bt:Image size="32" resid="Img.word.32"/><bt:Image size="80" resid="Img.word.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_word</FunctionName></Action>
-              </Control>
-              <Control xsi:type="Button" id="DHD.Chot">
-                <Label resid="Chot.Label"/>
-                <Supertip><Title resid="Chot.Label"/><Description resid="Chot.Tip"/></Supertip>
-                <Icon><bt:Image size="16" resid="Img.chot.16"/><bt:Image size="32" resid="Img.chot.32"/><bt:Image size="80" resid="Img.chot.80"/></Icon>
-                <Action xsi:type="ExecuteFunction"><FunctionName>go_chot</FunctionName></Action>
-              </Control>
-            </Group>
-              <Label resid="Tab.Label"/>
-            </CustomTab>
+            </OfficeTab>
           </ExtensionPoint>
         </DesktopFormFactor>
       </Host>
     </Hosts>
     <Resources>
       <bt:Images>
-        <bt:Image id="Img.ketqua.16" DefaultValue="https://dohuuduy.github.io/addin_codong/ketqua-16.png"/>
-        <bt:Image id="Img.ketqua.32" DefaultValue="https://dohuuduy.github.io/addin_codong/ketqua-32.png"/>
-        <bt:Image id="Img.ketqua.80" DefaultValue="https://dohuuduy.github.io/addin_codong/ketqua-80.png"/>
-        <bt:Image id="Img.kpb.16" DefaultValue="https://dohuuduy.github.io/addin_codong/kpb-16.png"/>
-        <bt:Image id="Img.kpb.32" DefaultValue="https://dohuuduy.github.io/addin_codong/kpb-32.png"/>
-        <bt:Image id="Img.kpb.80" DefaultValue="https://dohuuduy.github.io/addin_codong/kpb-80.png"/>
-        <bt:Image id="Img.word.16" DefaultValue="https://dohuuduy.github.io/addin_codong/word-16.png"/>
-        <bt:Image id="Img.word.32" DefaultValue="https://dohuuduy.github.io/addin_codong/word-32.png"/>
-        <bt:Image id="Img.word.80" DefaultValue="https://dohuuduy.github.io/addin_codong/word-80.png"/>
-        <bt:Image id="Img.chot.16" DefaultValue="https://dohuuduy.github.io/addin_codong/chot-16.png"/>
-        <bt:Image id="Img.chot.32" DefaultValue="https://dohuuduy.github.io/addin_codong/chot-32.png"/>
-        <bt:Image id="Img.chot.80" DefaultValue="https://dohuuduy.github.io/addin_codong/chot-80.png"/>
-        <bt:Image id="Img.icon.16" DefaultValue="https://dohuuduy.github.io/addin_codong/icon-16.png"/>
-        <bt:Image id="Img.icon.32" DefaultValue="https://dohuuduy.github.io/addin_codong/icon-32.png"/>
-        <bt:Image id="Img.icon.80" DefaultValue="https://dohuuduy.github.io/addin_codong/icon-80.png"/>
-        <bt:Image id="Img.setup.16" DefaultValue="https://dohuuduy.github.io/addin_codong/setup-16.png"/>
-        <bt:Image id="Img.setup.32" DefaultValue="https://dohuuduy.github.io/addin_codong/setup-32.png"/>
-        <bt:Image id="Img.setup.80" DefaultValue="https://dohuuduy.github.io/addin_codong/setup-80.png"/>
-        <bt:Image id="Img.kph.16" DefaultValue="https://dohuuduy.github.io/addin_codong/kph-16.png"/>
-        <bt:Image id="Img.kph.32" DefaultValue="https://dohuuduy.github.io/addin_codong/kph-32.png"/>
-        <bt:Image id="Img.kph.80" DefaultValue="https://dohuuduy.github.io/addin_codong/kph-80.png"/>
-        <bt:Image id="Img.kpbq.16" DefaultValue="https://dohuuduy.github.io/addin_codong/kpbq-16.png"/>
-        <bt:Image id="Img.kpbq.32" DefaultValue="https://dohuuduy.github.io/addin_codong/kpbq-32.png"/>
-        <bt:Image id="Img.kpbq.80" DefaultValue="https://dohuuduy.github.io/addin_codong/kpbq-80.png"/>
-        <bt:Image id="Img.thamdu.16" DefaultValue="https://dohuuduy.github.io/addin_codong/thamdu-16.png"/>
-        <bt:Image id="Img.thamdu.32" DefaultValue="https://dohuuduy.github.io/addin_codong/thamdu-32.png"/>
-        <bt:Image id="Img.thamdu.80" DefaultValue="https://dohuuduy.github.io/addin_codong/thamdu-80.png"/>
-        <bt:Image id="Img.totrinh.16" DefaultValue="https://dohuuduy.github.io/addin_codong/totrinh-16.png"/>
-        <bt:Image id="Img.totrinh.32" DefaultValue="https://dohuuduy.github.io/addin_codong/totrinh-32.png"/>
-        <bt:Image id="Img.totrinh.80" DefaultValue="https://dohuuduy.github.io/addin_codong/totrinh-80.png"/>
         <bt:Image id="Img.home.16" DefaultValue="https://dohuuduy.github.io/addin_codong/home-16.png"/>
         <bt:Image id="Img.home.32" DefaultValue="https://dohuuduy.github.io/addin_codong/home-32.png"/>
         <bt:Image id="Img.home.80" DefaultValue="https://dohuuduy.github.io/addin_codong/home-80.png"/>
-        <bt:Image id="Img.kiemsoat.16" DefaultValue="https://dohuuduy.github.io/addin_codong/kiemsoat-16.png"/>
-        <bt:Image id="Img.kiemsoat.32" DefaultValue="https://dohuuduy.github.io/addin_codong/kiemsoat-32.png"/>
-        <bt:Image id="Img.kiemsoat.80" DefaultValue="https://dohuuduy.github.io/addin_codong/kiemsoat-80.png"/>
-        <bt:Image id="Img.codong.16" DefaultValue="https://dohuuduy.github.io/addin_codong/codong-16.png"/>
-        <bt:Image id="Img.codong.32" DefaultValue="https://dohuuduy.github.io/addin_codong/codong-32.png"/>
-        <bt:Image id="Img.codong.80" DefaultValue="https://dohuuduy.github.io/addin_codong/codong-80.png"/>
       </bt:Images>
       <bt:Urls>
         <bt:Url id="Home.Url" DefaultValue="https://dohuuduy.github.io/addin_codong/taskpane.html?p=home"/>
       </bt:Urls>
       <bt:ShortStrings>
-        <bt:String id="Tab.Label" DefaultValue="ĐHĐCĐ"/>
-        <bt:String id="Grp1.Label" DefaultValue="Đại hội"/>
+        <bt:String id="Grp1.Label" DefaultValue="ĐHĐCĐ"/>
         <bt:String id="Home.Label" DefaultValue="Bảng điều khiển"/>
-        <bt:String id="Setup.Label" DefaultValue="Thiết lập"/>
-        <bt:String id="Codong.Label" DefaultValue="Cổ đông"/>
-        <bt:String id="Checkin.Label" DefaultValue="Check-in"/>
-        <bt:String id="Thamdu.Label" DefaultValue="Tham dự"/>
-        <bt:String id="Grp2.Label" DefaultValue="Bầu cử"/>
-        <bt:String id="Kph.Label" DefaultValue="Phiếu HĐQT"/>
-        <bt:String id="Kpb.Label" DefaultValue="Phiếu BKS"/>
-        <bt:String id="Ketqua.Label" DefaultValue="Kết quả"/>
-        <bt:String id="Grp3.Label" DefaultValue="Tờ trình"/>
-        <bt:String id="Totrinh.Label" DefaultValue="Tờ trình"/>
-        <bt:String id="Kpbq.Label" DefaultValue="Biểu quyết"/>
-        <bt:String id="Grp4.Label" DefaultValue="Kết thúc"/>
-        <bt:String id="Kiemsoat.Label" DefaultValue="Kiểm soát"/>
-        <bt:String id="Word.Label" DefaultValue="Biên bản"/>
-        <bt:String id="Chot.Label" DefaultValue="Chốt"/>
       </bt:ShortStrings>
       <bt:LongStrings>
         <bt:String id="Home.Tip" DefaultValue="Mở khung add-in: tổng quan và toàn bộ chức năng"/>
-        <bt:String id="Setup.Tip" DefaultValue="Thông tin đại hội, kỳ này có bầu cử, quy tắc phiếu"/>
-        <bt:String id="Codong.Tip" DefaultValue="Danh sách cổ đông: ĐKSH, SĐT, lưu ký"/>
-        <bt:String id="Checkin.Tip" DefaultValue="Check-in và ủy quyền dự họp"/>
-        <bt:String id="Thamdu.Tip" DefaultValue="Báo cáo tình hình cổ đông tham dự"/>
-        <bt:String id="Kph.Tip" DefaultValue="Nhập phiếu bầu Hội đồng quản trị"/>
-        <bt:String id="Kpb.Tip" DefaultValue="Nhập phiếu bầu Ban kiểm soát"/>
-        <bt:String id="Ketqua.Tip" DefaultValue="Kết quả bầu cử và bầu lại"/>
-        <bt:String id="Totrinh.Tip" DefaultValue="Danh sách tờ trình, cách tính, kết quả biểu quyết"/>
-        <bt:String id="Kpbq.Tip" DefaultValue="Nhập phiếu biểu quyết tờ trình"/>
-        <bt:String id="Kiemsoat.Tip" DefaultValue="Đối chiếu điều kiện, phiếu bầu, tờ trình"/>
-        <bt:String id="Word.Tip" DefaultValue="Xuất biên bản ra Word"/>
-        <bt:String id="Chot.Tip" DefaultValue="Chốt kết quả và nhật ký thao tác"/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>

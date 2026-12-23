@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.32.0';
+const APP_VER = '1.33.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -473,6 +473,7 @@ Office.onReady(async () => {
   $('zIn').onclick = () => stepZoom(1); $('zOut').onclick = () => stepZoom(-1);
   $('autoSh').checked = autoSheetOn();
   $('autoSh').onchange = () => { lsSet('dhd_autosheet', $('autoSh').checked ? '1' : '0'); if ($('autoSh').checked) syncSheet(); };
+  theRibbon().catch(e => console.warn('theRibbon', e));
   if (!WIN) await pbKiemTra();   // có bản mới thì cập nhật xong mới được đọc/ghi sheet
   if (!WIN) try {
     await Excel.run(async ctx => {
@@ -503,6 +504,33 @@ if (!WIN) try {
     }));
   }
 } catch (e) { console.warn('Office.actions', e); }
+
+// ---------- Thẻ ĐHĐCĐ chỉ hiện ở file đại hội (v1.33) ----------
+// Thẻ khai trong manifest hiện ở MỌI file đang mở nên đã ẩn (OverriddenByRibbonApi). Ở đây tạo thẻ riêng cho file có 01_THONG_TIN.
+// Excel cũ không có RibbonApi 1.2 thì vẫn dùng thẻ trong manifest như trước.
+const RIBBON_THE = [
+  ['Đại hội', [['home', 'Bảng điều khiển', 'Mở khung add-in: tổng quan và toàn bộ chức năng'], ['setup', 'Thiết lập', 'Thông tin đại hội, kỳ này có bầu cử, quy tắc phiếu'], ['codong', 'Cổ đông', 'Danh sách cổ đông: ĐKSH, SĐT, lưu ký'], ['checkin', 'Check-in', 'Check-in và ủy quyền dự họp'], ['thamdu', 'Tham dự', 'Báo cáo tình hình cổ đông tham dự']]],
+  ['Bầu cử', [['kph', 'Phiếu HĐQT', 'Nhập phiếu bầu Hội đồng quản trị'], ['kpb', 'Phiếu BKS', 'Nhập phiếu bầu Ban kiểm soát'], ['ketqua', 'Kết quả', 'Kết quả bầu cử và bầu lại']]],
+  ['Tờ trình', [['totrinh', 'Tờ trình', 'Danh sách tờ trình, cách tính, kết quả biểu quyết'], ['kpbq', 'Biểu quyết', 'Nhập phiếu biểu quyết tờ trình']]],
+  ['Kết thúc', [['kiemsoat', 'Kiểm soát', 'Đối chiếu điều kiện, phiếu bầu, tờ trình'], ['word', 'Biên bản', 'Xuất biên bản ra Word'], ['chot', 'Chốt', 'Chốt kết quả và nhật ký thao tác']]]
+];
+async function theRibbon() {
+  if (WIN || !Office.context.requirements.isSetSupported('RibbonApi', '1.2')) return;
+  if (!await Excel.run(async ctx => { const s = ctx.workbook.worksheets.getItemOrNullObject(SH.TT); await ctx.sync(); return !s.isNullObject; })) return;
+  // thẻ chỉ có khi add-in chạy cùng file, nên file đại hội luôn tự mở khung (ghi vào file ở lần Lưu tới)
+  if (!sget('Office.AutoShowTaskpaneWithDocument')) await sset({ 'Office.AutoShowTaskpaneWithDocument': true });
+  const goc = location.href.replace(/[^/]*$/, '').replace(/[?#].*$/, ''), hinh = k => [16, 32, 80].map(size => ({ size, sourceLocation: `${goc}${k === 'checkin' ? 'icon' : k}-${size}.png` }));
+  try {
+    await Office.ribbon.requestCreateControls({
+      actions: Object.keys(RIBBON_GO).map(id => ({ id, type: 'ExecuteFunction', functionName: id })),
+      tabs: [{ id: 'DHD.The', label: 'ĐHĐCĐ', visible: true, groups: RIBBON_THE.map(([label, nut], i) => ({
+        id: 'DHD.TheG' + (i + 1), label, icon: hinh('home'),
+        controls: nut.map(([k, ten, y]) => ({ type: 'Button', id: 'DHD.The_' + k, actionId: 'go_' + k, enabled: true, label: ten, superTip: { title: ten, description: y }, icon: hinh(k) }))
+      })) }]
+    });
+  } catch (e) { console.warn('theRibbon', e); }      // khung vừa nạp lại (F5, cập nhật): thẻ đã có sẵn, Excel không cho tạo lần hai
+  await Office.ribbon.requestUpdate({ tabs: [{ id: 'DHD.The', visible: true }] });
+}
 
 // ===== Bảng danh sách sắp xếp được (v1.14) – dùng ở Check-in, Kiểm phiếu, Kiểm phiếu biểu quyết =====
 // o = { id, cols: [{k, label, n (số), html(row) }], rows, key: row => khóa, def: [k, 1|-1], onRow(row), check: Set | null, onCheck(), limit }
