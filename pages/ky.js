@@ -170,6 +170,7 @@ page('ky', {
     const kq = await busy($('kyInit'), 'Đang xóa…', async () => {
       try {
         let luuK = null;
+        const tatDt = await nqTatKy();                           // dừng nhận từ điện thoại trước khi lưu trữ và xóa, để lượt quét không lọt sang kỳ mới
         if (luu) {                                               // lưu trữ hỏng (sai mật khẩu…) → dừng, chưa xóa gì
           msg('Đang lưu trữ kỳ cũ…', 'info');
           const t = nowSerial(), boi = S.user + ' (chưa chốt)', tomTat = await tomTatKy();
@@ -221,13 +222,12 @@ page('ky', {
         });
         if (JSON.stringify(await this.docQT()) !== truoc) cb.push('Có ô quy tắc khác trước khi xóa – so lại 01_THONG_TIN, 00_DIEU_LE, 15_TO_TRINH với bản sao.');
         await logNK('Kỳ đại hội', `KHỞI TẠO KỲ ${ma}: xóa dữ liệu kỳ ${maCu || k.ma || 'trước'}${luuK ? ` (đã lưu ${luuK.n} dòng vào ${SH.LT})` : ''}`, `Giữ quy tắc tính tỷ lệ; giữ thêm: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'thành phần ký', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'không'}`);
-        if (NQ.on) try { await nqTat(); } catch (e) { console.warn(e); }
-        return { cb, luuK };
+        return { cb, luuK, tatDt };
       } catch (e) { fail(e); }
     });
     if (!kq) return;
     $('kyForm').hidden = true;                                  // để load() vẽ lại
     await loadCap(true).catch(() => { }); await refresh(false);
-    msg(`Đã sang kỳ ${ma}. ${kq.luuK ? `Kỳ ${maCu} đã lưu ${kq.luuK.n} dòng, xem ở Tra cứu kỳ trước. ` : ''}${kq.cb.length ? kq.cb.join(' ') : 'Quy tắc tính tỷ lệ còn nguyên (đã đối chiếu).'} Dùng File → Save As đặt TÊN MỚI cho file kỳ này, rồi xem lại ngày họp, số cổ phiếu, số ghế ở Thiết lập.`, kq.cb.length ? 'warn' : 'ok');
+    msg(`Đã sang kỳ ${ma}. ${kq.luuK ? `Kỳ ${maCu} đã lưu ${kq.luuK.n} dòng, xem ở Tra cứu kỳ trước. ` : ''}${kq.tatDt ? 'Đã dừng nhận check-in từ điện thoại. ' : ''}${kq.cb.length ? kq.cb.join(' ') : 'Quy tắc tính tỷ lệ còn nguyên (đã đối chiếu).'} Dùng File → Save As đặt TÊN MỚI cho file kỳ này, rồi xem lại ngày họp, số cổ phiếu, số ghế ở Thiết lập.`, kq.cb.length ? 'warn' : 'ok');
   }
 });

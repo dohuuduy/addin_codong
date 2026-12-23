@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.29.0';
+const APP_VER = '1.30.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -478,6 +478,7 @@ Office.onReady(async () => {
   S.ready = true;
   const p = new URLSearchParams(location.search).get('p');
   show(S.goPage ? S.goPage[0] : (p || 'home'), S.goPage ? S.goPage[1] : undefined);
+  if (!WIN) nqTuNhan().catch(e => console.warn('nqTuNhan', e));
 });
 
 // ---------- Nút trên ribbon (v1.15): manifest dùng "shared runtime" – nút gọi hàm trong chính khung này ----------
