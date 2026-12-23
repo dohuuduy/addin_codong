@@ -17,7 +17,7 @@ async function lockSheets() {
 // Ở "cửa sổ lớn" (WIN) settings nằm ở taskpane – đọc từ bộ nhớ đệm BR.settings, ghi qua cầu nối
 const sget = k => { if (WIN) return BR.settings[k] == null ? null : BR.settings[k]; try { return Office.context.document.settings.get(k); } catch (e) { return null; } };
 function sset(obj) { // {key: value|null}
-  if (WIN) { for (const k in obj) BR.settings[k] = obj[k]; return brCall({ op: 'sset', obj }); }
+  if (WIN) { const nho = () => { for (const k in obj) BR.settings[k] = obj[k]; }; nho(); return brCall({ op: 'sset', obj }).then(r => { nho(); return r; }); }   // nhớ lại lần nữa: brKhoa() gửi trước có thể vừa trả về bản cũ
   return new Promise((res, rej) => {
     try {
       const st = Office.context.document.settings;
@@ -32,11 +32,7 @@ const docUrl = () => { if (WIN) return BR.url || ''; try { return Office.context
 const fileName = u => String(u || '').split(/[\\/]/).pop();
 
 // ---------- dò ô không khóa (ô nhập liệu) ----------
-function parseAddr(a) { // "'05_KP_HDQT'!B6:AM305" → {c1,r1}
-  const m = /!?\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(a.split('!').pop());
-  return { c1: colIndex(m[1]), r1: +m[2] };
-}
-// ma trận locked (true/false) → danh sách vùng A1 gộp theo cột rồi theo dòng
+// ma trận ô nhập (true = không khóa) → danh sách vùng A1 gộp theo cột rồi theo dòng
 function runsToRanges(props, c0, r0) {
   const out = [], open = {};
   const close = k => { const b = open[k]; out.push(b.r1 === b.r2 && b.c1 === b.c2 ? `${colLetter(b.c1)}${b.r1}` : `${colLetter(b.c1)}${b.r1}:${colLetter(b.c2)}${b.r2}`); delete open[k]; };
@@ -44,7 +40,7 @@ function runsToRanges(props, c0, r0) {
     const r = r0 + i, seen = {};
     let s = -1;
     for (let j = 0; j <= row.length; j++) {
-      const un = j < row.length && row[j].format && row[j].format.protection && row[j].format.protection.locked === false;
+      const un = j < row.length && row[j];
       if (un && s < 0) s = j;
       if (!un && s >= 0) {
         const k = `${c0 + s}-${c0 + j - 1}`; seen[k] = 1;
@@ -60,59 +56,177 @@ function runsToRanges(props, c0, r0) {
 async function scanUnlocked(names) {
   if (WIN) return brCall({ op: 'fn', name: 'scanUnlocked', args: [names] });     // hàng trăm nghìn ô: dò ngay ở taskpane, chỉ gửi kết quả sang
   if (!apiOk('ExcelApi', '1.9')) throw new Error('Excel này quá cũ (cần ExcelApi 1.9 – Microsoft 365 / Excel 2021 trở lên) để khóa cứng dữ liệu.');
+  // Hỏi "khóa hết / mở hết / lẫn lộn" cho cả vùng, lẫn lộn thì chia đôi hỏi tiếp, mọi sheet chung một lượt.
+  // Đo trên Excel thật: 22 sheet ~3,5 giây; đọc từng ô (getCellProperties) mất ~13 giây cho MỘT sheet phiếu.
   return Excel.run(async ctx => {
     const L = names.map(n => {
       const ws = ctx.workbook.worksheets.getItem(n), ur = ws.getUsedRange(false); // gồm cả ô trống có định dạng (ô nhập nền vàng)
-      ur.load('address'); ws.protection.load('protected,options');
+      ur.load('rowIndex,columnIndex,rowCount,columnCount'); ws.protection.load('protected,options');
       return { n, ws, ur };
     });
     await ctx.sync();
-    L.forEach(x => x.cp = x.ur.getCellProperties({ format: { protection: { locked: true } } }));
-    await ctx.sync();
+    L.forEach(x => { x.g = Array.from({ length: x.ur.rowCount }, () => Array(x.ur.columnCount).fill(false)); });
+    let q = L.map(x => [x, 0, 0, x.ur.rowCount, x.ur.columnCount]);       // [sheet, dòng, cột, số dòng, số cột] tính từ góc vùng đã dùng
+    while (q.length) {
+      const o = q.map(([x, r, c, h, w]) => { const p = x.ws.getRangeByIndexes(x.ur.rowIndex + r, x.ur.columnIndex + c, h, w).format.protection; p.load('locked'); return p; });
+      await ctx.sync();
+      const tiep = [];
+      q.forEach(([x, r, c, h, w], i) => {
+        const k = o[i].locked;
+        if (k === true) return;
+        if (k === false) { for (let i = r; i < r + h; i++) x.g[i].fill(true, c, c + w); return; }
+        if (w > 1) { const m = w >> 1; tiep.push([x, r, c, h, m], [x, r, c + m, h, w - m]); }
+        else if (h > 1) { const m = h >> 1; tiep.push([x, r, c, m, w], [x, r + m, c, h - m, w]); }
+        else throw new Error(`Không đọc được trạng thái khóa của một ô ở ${x.n}.`);
+      });
+      q = tiep;
+    }
     const map = {}, opts = {};
     L.forEach(x => {
-      const p = parseAddr(x.ur.address);
-      map[x.n] = runsToRanges(x.cp.value, p.c1, p.r1);
-      opts[x.n] = x.ws.protection.protected ? JSON.parse(JSON.stringify(x.ws.protection.options)) : null;
+      map[x.n] = runsToRanges(x.g, x.ur.columnIndex, x.ur.rowIndex + 1);
+      opts[x.n] = x.ws.protection.protected ? optSach(JSON.parse(JSON.stringify(x.ws.protection.options))) : null;
     });
     return { map, opts };
   });
 }
 
 // ---------- khóa / mở khóa ----------
-async function hardLock(pw) {
-  if (!pw) throw new Error('Chưa có mật khẩu khóa.');
-  const names = await lockSheets();
-  // luôn quét lại ô nhập: từ lần chốt trước có thể đã thêm sheet, mở rộng số dòng, thêm ô mới
-  const s = await scanUnlocked(names), info = { map: s.map, opts: s.opts, sheets: names };
-  // ghi bản đồ ô nhập trước – nếu khóa giữa chừng bị lỗi vẫn mở lại được
-  await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
-  try {
-    await Excel.run(async ctx => {
-      for (const n of names) {
-        const ws = ctx.workbook.worksheets.getItem(n);
-        ws.protection.unprotect();
-        (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
-        ws.protection.protect(info.opts[n] || {}, pw);
-      }
-      await ctx.sync();
-    });
-  } catch (e) {                                    // hỏng giữa chừng → trả từng sheet về như trước khi khóa
-    for (const n of names) for (const p of [pw, '']) try {
+// tùy chọn bảo vệ đọc từ Excel có kèm khóa "@odata.type" – bỏ đi trước khi đưa lại cho protect()
+const optSach = o => o ? Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('@'))) : null;
+const KHOA_OPT = { allowAutoFilter: true, allowFormatColumns: true, allowFormatRows: true };   // sheet vốn không bảo vệ mà phải khóa
+// khóa mọi ô nhập của các sheet (pw rỗng = khóa không mật khẩu)
+function khoaSheet(names, info, pw) {
+  return Excel.run(async ctx => {
+    for (const n of names) {
+      const ws = ctx.workbook.worksheets.getItem(n);
+      ws.protection.unprotect();
+      (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = true);
+      if (pw) ws.protection.protect(optSach(info.opts[n]) || KHOA_OPT, pw); else ws.protection.protect(optSach(info.opts[n]) || KHOA_OPT);
+    }
+    await ctx.sync();
+  });
+}
+// trả từng sheet về như trước khi khóa (sheet thuộc phần đã chốt thì vẫn khóa, không mật khẩu)
+async function traSheet(names, info, pw, bo) {      // bo: phần đang được mở (không tính là đang chốt)
+  const hong = [];
+  for (const n of names) {
+    let ok = false;
+    for (const p of [pw, ''].filter((x, i, a) => a.indexOf(x) === i)) try {
       await Excel.run(async ctx => {
-        const ws = ctx.workbook.worksheets.getItem(n); ws.protection.unprotect(p); await ctx.sync();
-        (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
-        if (info.opts[n]) ws.protection.protect(info.opts[n]);
+        const ws = ctx.workbook.worksheets.getItem(n); if (p) ws.protection.unprotect(p); else ws.protection.unprotect(); await ctx.sync();
+        const giu = Object.entries(PHANS()).some(([p, x]) => p !== bo && x.sheets.includes(n));
+        if (!giu) (info.map[n] || []).forEach(a => ws.getRange(a).format.protection.locked = false);
+        if (info.opts[n] || giu) ws.protection.protect(optSach(info.opts[n]) || KHOA_OPT);
         await ctx.sync();
       });
-      break;
-    } catch (x) { console.warn('hoàn tác khóa', n, x); }
+      ok = true; break;
+    } catch (x) { console.warn('trả sheet', n, x); }
+    if (!ok) hong.push(n);
+  }
+  return hong;
+}
+// Thử bỏ rồi đặt lại bảo vệ (không mật khẩu). Sheet nào người dùng tự đặt mật khẩu riêng thì khóa/mở sẽ hỏng giữa chừng → dừng ngay từ đầu
+async function thuMo(names, opts) {
+  const thu = ns => Excel.run(async ctx => {
+    for (const n of ns) { const pr = ctx.workbook.worksheets.getItem(n).protection; pr.unprotect(); pr.protect(optSach(opts[n]) || KHOA_OPT); }
+    await ctx.sync();
+  });
+  const ds = names.filter(n => opts[n]); if (!ds.length) return;
+  try { return await thu(ds); } catch (e) { console.warn('thuMo', e); }
+  const hong = []; for (const n of ds) try { await thu([n]); } catch (e) { hong.push(n); }
+  if (hong.length) throw new Error(`Sheet ${hong.join(', ')} đang có mật khẩu bảo vệ riêng. Vào sheet đó, bấm Review → Unprotect Sheet để gỡ mật khẩu rồi làm lại.`);
+}
+// Dò ô nhập của mọi sheet, chưa đổi gì. Phần đã chốt: ô nhập đang bị khóa nên lấy theo bản đồ ghi lúc chốt phần đó
+async function quetKhoa() {
+  await brKhoa();
+  const names = await lockSheets(), s = await scanUnlocked(names); await thuMo(names, s.opts);
+  for (const x of Object.values(PHANS())) x.sheets.forEach(n => { if (names.includes(n)) { s.map[n] = x.map[n]; s.opts[n] = x.opts[n]; } });
+  return { map: s.map, opts: s.opts, sheets: names };
+}
+// q: kết quả quetKhoa() vừa dò (dò lại mỗi lần chốt: từ lần trước có thể đã thêm sheet, mở rộng số dòng, thêm ô)
+async function hardLock(pw, q) {
+  if (!pw) throw new Error('Chưa có mật khẩu khóa.');
+  await brKhoa(); if (khoaDo()) throw new Error(KHOA_DO);
+  const info = q || await quetKhoa(), names = info.sheets, phanCu = sget('dhd_phan') || null, dang = Object.assign({}, info, { on: false, dang: Date.now() });
+  // ghi bản đồ ô nhập + dấu "đang khóa dở" trước: bị ngắt ở bất cứ đâu vẫn còn bản đồ để trả ô về (phucHoiKhoa)
+  await sset({ dhd_khoa: dang });
+  try {
+    await khoaSheet(names, info, pw);
+    await sset({ dhd_khoa: Object.assign({}, info, { on: true, luc: nowSerial(), boi: S.user }), dhd_phan: null });   // bản đồ chung đã gồm mọi phần
+  } catch (e) {
+    await sset({ dhd_khoa: Object.assign({}, dang, { dang: 1 }), dhd_phan: phanCu }).catch(() => { });      // 1 = đã dừng hẳn, phục hồi được ngay
+    const hong = await traSheet(names, info, pw);
+    if (hong.length) throw new Error(`${e.message || e} – chưa trả lại được ${hong.join(', ')}. Bấm Phục hồi với mật khẩu vừa đặt.`);
+    await sset({ dhd_khoa: null }).catch(() => { });
     throw e;
   }
-  await sset({ dhd_khoa: Object.assign({}, info, { on: true, luc: nowSerial(), boi: S.user }) });
+}
+// Lần chốt trước bị ngắt giữa chừng (đóng cửa sổ, Excel treo): một số sheet có thể đã mang mật khẩu
+// (bản trước 1.32 không ghi dấu: B45 = ĐÃ CHỐT mà bản đồ còn on: false cũng là khóa dở)
+const khoaDo = () => { const k = KHOA(); return !!k && !k.on && !!k.map && (!!k.dang || !!S.locked); };
+// Dấu còn mới: có thể cửa sổ kia đang khóa dở tay → chờ, đừng phục hồi chồng lên. Trả về số giây còn phải chờ
+const khoaCho = () => khoaDo() ? Math.max(0, Math.ceil(90 - (Date.now() - (KHOA().dang || 0)) / 1000)) : 0;
+const KHOA_DO = 'Lần chốt trước bị dừng giữa chừng – vào "Chốt & nhật ký", nhập mật khẩu đã đặt khi đó và bấm Phục hồi.';
+async function phucHoiKhoa(pw) {
+  await brKhoa(); if (!KHOA()) return;
+  const info = KHOA(), hong = await traSheet(info.sheets || LOCK_SHEETS.filter(n => n in info.map), info, pw);
+  if (hong.length) throw new Error(`Chưa mở được ${hong.length} sheet (${hong.slice(0, 3).join(', ')}${hong.length > 3 ? '…' : ''}) – kiểm tra lại mật khẩu đã gõ ở lần chốt bị dừng.`);
+  await sset({ dhd_khoa: null });
+}
+
+// ---------- chốt từng phần ----------
+// Khóa ô nhập của một phần, KHÔNG mật khẩu: chặn sửa nhầm trong lúc đại hội còn diễn ra. Mật khẩu chỉ đặt khi chốt toàn kỳ.
+const PHAN = {
+  td: { ten: 'Tham dự', sheets: [SH.CD, SH.CI, SH.BC, SH.DK], man: ['checkin', 'codong', 'thamdu'] },
+  tt: { ten: 'Biểu quyết tờ trình', sheets: [SH.TTR, SH.KBQ], man: ['totrinh', 'kpbq'] },
+  bc: { ten: 'Bầu cử', sheets: [SH.UV, SH.KPH, SH.KPB, SH.BL, SH.BLH, SH.BLB], man: ['ungvien', 'phieu', 'kiemphieu', 'ketqua'] }
+};
+// {td: {on, map, opts, sheets, luc, boi}, …}. Có mặt ở đây = coi là đã chốt, kể cả khi bị ngắt lúc đang khóa (on: false):
+// bản đồ ô nhập được dò TRƯỚC khi khóa nên luôn đúng, chỉ xóa đi sau khi đã trả ô về xong
+const PHANS = () => sget('dhd_phan') || {};
+const phanChot = p => !!PHANS()[p];
+const phanBao = p => `Phần "${PHAN[p].ten}" đã chốt – không được sửa. Muốn sửa: vào "Chốt & nhật ký" → Mở lại phần này.`;
+// Ô sắp ghi có thuộc phần đã chốt không (01_THONG_TIN dùng chung: chia theo dòng, xem TT_PHAN)
+const TT_PHAN = { bc: [[9, 10], [15, 15], [22, 34], [50, 56]], td: [[6, 7]] };      // B6:B7 = tổng CP, CP quỹ → mẫu số tỷ lệ dự họp
+function phanCua(s, a) {
+  if (s === SH.TT) {
+    const m = /(\d+)(?::[A-Z]*(\d+))?$/.exec(a), r1 = +m[1], r2 = +(m[2] || m[1]);
+    return Object.keys(TT_PHAN).find(p => phanChot(p) && TT_PHAN[p].some(([x, y]) => r1 <= y && r2 >= x)) || null;
+  }
+  return Object.keys(PHAN).find(p => PHAN[p].sheets.includes(s) && phanChot(p)) || null;
+}
+const phanMan = id => Object.keys(PHAN).find(p => PHAN[p].man.includes(id) && phanChot(p)) || null;
+// Ghi hoặc bỏ MỘT phần. Luôn chạy ở khung bên (nơi giữ settings thật) nên hai cửa sổ chốt cùng lúc không ghi đè lên nhau
+async function datPhan(p, x) {
+  if (WIN) { await brCall({ op: 'fn', name: 'datPhan', args: [p, x], user: S.user }); return brKhoa(); }
+  if (x && !x.on && (PHANS()[p] || dangChotKy() || (KHOA() && (KHOA().on || KHOA().dang)))) throw new Error('Cửa sổ khác đang chốt phần này hoặc chốt cả kỳ – chờ xong rồi xem lại.');
+  const o = Object.assign({}, PHANS()); if (x) o[p] = x; else delete o[p];
+  return sset({ dhd_phan: Object.keys(o).length ? o : null });
+}
+// Đang chốt toàn kỳ (từ lúc lưu trữ tới lúc khóa xong): không nhận thêm dữ liệu, nếu không lưu trữ sẽ thiếu. Tự hết hạn sau 3 phút nếu bị ngắt
+const dangChotKy = () => { const t = sget('dhd_dangchot'); return !!t && Date.now() - t < 180000; };
+const chanChotKy = list => dangChotKy() && list.some(([s, a]) => LOCK_SHEETS.includes(s) && s !== SH.NK && !(s === SH.TT && /^B4[4-7]/.test(a)));
+async function khoaPhan(p) {
+  await brKhoa();
+  if (khoaDo()) throw new Error(KHOA_DO);
+  if (phanChot(p) || (KHOA() && KHOA().on)) return;
+  const names = (await lockSheets()).filter(n => PHAN[p].sheets.includes(n)), s = await scanUnlocked(names), info = { map: s.map, opts: s.opts, sheets: names }; await thuMo(names, s.opts);
+  const dat = x => datPhan(p, x);
+  await dat(Object.assign({}, info, { on: false }));
+  try { await khoaSheet(names, info, ''); await dat(Object.assign({}, info, { on: true, luc: nowSerial(), boi: S.user })); }
+  catch (e) { const hong = await traSheet(names, info, '', p); if (!hong.length) await dat(null).catch(() => { }); throw e; }   // trả chưa hết thì giữ bản đồ, bấm Mở lại để làm tiếp
+}
+async function moPhan(p) {
+  await brKhoa();
+  const x = PHANS()[p]; if (!x) return;
+  if (khoaDo()) throw new Error(KHOA_DO);
+  const hong = await traSheet(x.sheets, x, '', p);          // mở xong hết mới bỏ bản đồ
+  if (hong.length) throw new Error(`Không mở được ${hong.join(', ')} – sheet đang có mật khẩu bảo vệ khác?`);
+  await datPhan(p, null);
 }
 // beforeProtect(ctx) chạy khi các sheet đang mở bảo vệ (để xóa / ghi dữ liệu)
 async function hardUnlock(pw, beforeProtect) {
+  await brKhoa();
   const info = KHOA();
   if (!info || !info.on) { // chưa khóa cứng → chỉ chạy thao tác
     if (beforeProtect) await Excel.run(async ctx => { await beforeProtect(ctx); await ctx.sync(); });
@@ -132,11 +246,11 @@ async function hardUnlock(pw, beforeProtect) {
     await ctx.sync();
     try { if (beforeProtect) { await beforeProtect(ctx); await ctx.sync(); } }
     finally {                                      // lỗi giữa chừng vẫn bảo vệ lại các sheet
-      for (const n of names) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(info.opts[n]);
+      for (const n of names) if (info.opts[n]) ctx.workbook.worksheets.getItem(n).protection.protect(optSach(info.opts[n]));
       await ctx.sync();
     }
   });
-  await sset({ dhd_khoa: Object.assign({}, info, { on: false }) });
+  await sset({ dhd_khoa: null });
 }
 
 // ---------- tóm tắt kỳ (lưu vào lịch sử) ----------

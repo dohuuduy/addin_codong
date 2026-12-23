@@ -17,7 +17,7 @@ const nqLink = c => location.origin + location.pathname.replace(/[^/]*$/, '') + 
 
 async function nqDoc() {                    // đọc mới từ Excel mỗi lần, không dùng dữ liệu đang hiện trên màn hình
   const r = await read({ d: [SH.CI, `A6:P${R(SH.CI)}`], k: [SH.TT, 'B45'], c: [SH.TT, 'B4'] });
-  return { khoa: r.k[0][0] === 'ĐÃ CHỐT', cty: r.c[0][0], rows: r.d.map((v, i) => ({ row: 6 + i, v })).filter(x => String(x.v[1]).trim()) };
+  return { khoa: r.k[0][0] === 'ĐÃ CHỐT' || phanChot('td') || dangChotKy(), cty: r.c[0][0], rows: r.d.map((v, i) => ({ row: 6 + i, v })).filter(x => String(x.v[1]).trim()) };
 }
 function nqTim(rows, q) {                   // CD-<mã> từ thư mời, hoặc gõ tay: 1–4 số = STT, dài hơn = mã CĐ
   const s = norm(q), c = mvScan(s);

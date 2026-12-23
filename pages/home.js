@@ -39,8 +39,8 @@ page('home', {
       ['kiemsoat', 'Kiểm soát', 'Đối chiếu điều kiện, phiếu bầu, tờ trình – xử lý hết mục đỏ'],
       ['bienban', 'Công bố & biên bản', 'Văn bản đọc tại Đại hội, biên bản A4'],
       ['word', 'Xuất biên bản Word', 'Biên bản kiểm phiếu từ mẫu Word'],
-      ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký'],
-      ['ky', 'Kỳ đại hội mới', 'Sau khi đại hội xong: xóa dữ liệu cũ, chọn kỳ mới có bầu cử hay không']
+      ['chot', 'Chốt', 'Chốt từng phần (tham dự, tờ trình, bầu cử), cuối cùng chốt toàn kỳ và lưu trữ'],
+      ['ky', 'Kết thúc kỳ, tạo kỳ mới', 'Dọn dữ liệu cũ sau khi chốt; tạo kỳ mới khi nào cần']
     ];
     $('hSteps').innerHTML = steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
     $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));
@@ -54,7 +54,7 @@ page('home', {
       ks: [SH.KS, 'A3:F3'], bl: [SH.BL, 'E3']
     });
     const T = k => r.tt[k - 1][1];
-    $('hName').innerHTML = `${esc(T(4) || '(chưa nhập tên công ty)')} – ĐHĐCĐ ${esc(fmtD(T(5)))}<br><small>${esc(r.tt[1][0])}</small>`;
+    $('hName').innerHTML = `${esc(T(4) || '(chưa nhập tên công ty)')} – ${(KY() || {}).trangThai === 'CHO_KY_MOI' ? 'đang chờ tạo kỳ mới (vào Kỳ đại hội)' : 'ĐHĐCĐ ' + esc(fmtD(T(5)))}<br><small>${esc(r.tt[1][0])}</small>`;
     $('hName').className = 'banner ' + (S.locked ? 'err' : 'info');
     $('hKpi').innerHTML = [
       [fmtN(T(8), 0), 'CP có quyền biểu quyết'], [fmtN(T(11), 0), 'CP dự họp'],

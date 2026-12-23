@@ -241,7 +241,7 @@ async function ttUpgrade() {
   await loadCap();
   const cur = await Excel.run(async ctx => { const r = ctx.workbook.worksheets.getItem(SH.TTR).getRange('K3'); r.load('values'); await ctx.sync(); return String(r.values[0][0]); });
   if (cur.startsWith(TT_MARK)) return false;
-  if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on)) return false;
+  if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on) || phanChot('tt')) return false;
   const ops = ttSpec();
   await Excel.run(async ctx => {
     const W = {}, P = {};

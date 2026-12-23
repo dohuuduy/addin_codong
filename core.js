@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.31.0';
+const APP_VER = '1.32.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -158,6 +158,9 @@ async function read(spec) {
 // write([[sheet, 'A1:B1', [[v1, v2]]], ...]) – một lần sync
 // Ghi giá trị vào các ô nhập. Chốt an toàn (v1.17): không bao giờ ghi đè lên ô tự tính (ô đang có công thức)
 async function write(list) {
+  await brKhoa();
+  if (chanChotKy(list)) throw new Error('Đang chốt kỳ – chờ chốt xong, chưa ghi được.');
+  const pk = list.map(x => phanCua(x[0], x[1])).find(Boolean); if (pk) throw new Error(phanBao(pk));
   return Excel.run(async ctx => {
     const rs = list.map(([s, a]) => { const r = ctx.workbook.worksheets.getItem(s).getRange(a); r.load('formulas,address'); return r; });
     await ctx.sync();
@@ -237,7 +240,7 @@ async function ensureCap(need) {
   await loadCap(true);
   const target = capTarget(need), todo = CAP_BLOCKS.filter(b => CAP.last[b[0]] && capOf(b[0]) < target);
   if (!todo.length) return 0;
-  if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on)) throw new Error('Dữ liệu đang chốt/khóa – mở chốt trước khi mở rộng sức chứa.');
+  if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on) || Object.keys(PHANS()).length > 0) throw new Error('Dữ liệu (hoặc một phần) đang chốt – mở chốt trước khi mở rộng sức chứa.');
   await Excel.run(async ctx => {
     const J = todo.map(([s, first]) => {
       const ws = ctx.workbook.worksheets.getItem(s), last = R(s), k = target - (last - first + 1);
@@ -273,7 +276,7 @@ async function capCheck() {
   try {
     await loadCap();
     const sh = capShort(CAP.n); if (!sh.length) return false;
-    if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on)) { msg(`Danh sách có ${CAP.n} cổ đông nhưng ${sh.join(', ')} chỉ chứa ${Math.min(...sh.map(capOf))} dòng – mở chốt để add-in mở rộng.`, 'warn'); return false; }
+    if (S.locked || (typeof KHOA === 'function' && KHOA() && KHOA().on) || Object.keys(PHANS()).length > 0) { msg(`Danh sách có ${CAP.n} cổ đông nhưng ${sh.join(', ')} chỉ chứa ${Math.min(...sh.map(capOf))} dòng – mở chốt để add-in mở rộng.`, 'warn'); return false; }
     msg(`Đang mở rộng ${sh.length} sheet cho ${CAP.n} cổ đông…`, 'info');
     const t = await ensureCap(CAP.n);
     msg(`Đã mở rộng sức chứa các sheet lên ${t} dòng (danh sách ${CAP.n} cổ đông; trước đó ${sh.join(', ')} không đủ chỗ). Nhớ Lưu file (Ctrl+S).`, 'ok');
@@ -287,6 +290,7 @@ const BAU_PAGES = ['ungvien', 'phieu', 'kiemphieu', 'ketqua', 'bienban'];
 const pageOn = id => !(S.bau === 'none' && BAU_PAGES.includes(id));
 const bauHas = g => !S.bau || S.bau === 'both' || S.bau === g;          // g: 'hdqt' | 'bks'
 async function loadState() {
+  await brKhoa();
   try { await loadCap(); } catch (e) { console.warn('loadCap', e); }
   const r = await read({ st: [SH.TT, 'B45'], a2: [SH.TT, 'A2'], ten: [SH.TT, 'B4'], bau: [SH.TT, 'A15:B15'] });
   S.bau = String(r.bau[0][0]).startsWith('Kỳ này có bầu') ? bauMode(r.bau[0][1]) : 'both';
@@ -294,7 +298,7 @@ async function loadState() {
   const b = $('lockBadge'); b.hidden = false;
   const ky = typeof KY === 'function' ? KY() : null, kh = typeof KHOA === 'function' ? KHOA() : null;
   b.className = 'chip ' + (S.locked ? 'err' : 'ok');
-  b.textContent = (ky && ky.ma ? 'Kỳ ' + ky.ma + ' · ' : '') + (S.locked ? 'ĐÃ CHỐT' : 'Đang nhập') + (kh && kh.on ? ' 🔒' : '');
+  b.textContent = (ky && ky.ma ? 'Kỳ ' + ky.ma + ' · ' : '') + (S.locked ? 'ĐÃ CHỐT' : ky && ky.trangThai === 'CHO_KY_MOI' ? 'Chờ tạo kỳ mới' : Object.keys(PHANS()).length > 0 ? 'Đã chốt một phần' : 'Đang nhập') + (kh && kh.on ? ' 🔒' : '');
   const bl = typeof sget === 'function' ? sget('dhd_banluu') : null;
   if (bl) { b.className = 'chip warn'; b.textContent = '💾 BẢN LƯU ' + (bl.ky || '') + (bl.phienBan ? ' v' + bl.phienBan : ''); }
   b.title = r.a2[0][0];
@@ -317,6 +321,7 @@ function openUserBar(on = true) {
   if (on) setTimeout(() => { $('user').focus(); $('user').select(); }, 0);
 }
 function requireUnlocked() {
+  const pk = phanMan(S.page); if (pk && !S.locked) { msg(phanBao(pk), 'err'); return false; }
   if (!S.locked) return true;
   msg('Kết quả ĐÃ CHỐT (01_THONG_TIN!B45) – không được sửa dữ liệu. Muốn sửa: vào "Chốt & nhật ký" → Mở chốt.', 'err');
   return false;

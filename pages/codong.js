@@ -8,7 +8,7 @@ const digits = s => String(s == null ? '' : s).replace(/\D/g, '');
 
 // Thêm 4 cột J:M vào 02_CO_DONG nếu chưa có (cần sheet chưa khóa cứng)
 async function cdEnsureCols() {
-  if (KHOA() && KHOA().on) return false;
+  if ((KHOA() && KHOA().on) || phanChot('td')) return false;
   return Excel.run(async ctx => {
     const ws = ctx.workbook.worksheets.getItem(SH.CD), h = ws.getRange('J4:M4');
     h.load('values'); ws.protection.load('protected,options'); await ctx.sync();
