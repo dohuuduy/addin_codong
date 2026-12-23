@@ -1,4 +1,4 @@
-/* Tổng quan – thay cho 00_DASHBOARD, kèm quy trình 11 bước */
+/* Tổng quan – thay cho 00_DASHBOARD, kèm quy trình từng bước */
 page('home', {
   title: 'Tổng quan',
   async mount(el) {
@@ -29,14 +29,18 @@ page('home', {
       ['setup', 'Chuẩn bị', 'Thông tin đại hội, số ghế, tiêu chí phiếu, ngưỡng, Ban kiểm phiếu'],
       ['codong', 'Danh sách cổ đông', 'Kiểm tra / nhập danh sách chốt quyền'],
       ['ungvien', 'Ứng viên', 'Nhóm, mã, họ tên, ngày CBTT, loại TV / xác nhận tiêu chuẩn'],
+      ['totrinh', 'Tờ trình', 'Nội dung, loại nghị quyết, tỷ lệ thông qua, cách tính'],
       ['checkin', 'Check-in', 'Trực tiếp / ủy quyền – ngày Đại hội'],
       ['thamdu', 'Báo cáo tham dự', 'Điều kiện tiến hành (Đ19), in cho Ban kiểm tra tư cách CĐ'],
       ['phieu', 'Phát phiếu', 'Mã phiếu HĐ-/BK-, số phiếu bầu, theo dõi thu phiếu'],
       ['kiemphieu', 'Kiểm phiếu', 'Nhập từng tờ phiếu HĐQT / BKS, kết thúc nhập'],
       ['ketqua', 'Kết quả & bầu lại', 'Xếp hạng, trúng cử, bằng phiếu / dưới ngưỡng'],
+      ['kpbq', 'Kiểm phiếu tờ trình', 'Chốt mẫu số, nhập phiếu biểu quyết, rồi chọn "Đã nhập xong" ở Tờ trình & kết quả'],
       ['kiemsoat', 'Kiểm soát', 'Đối chiếu điều kiện, phiếu bầu, tờ trình – xử lý hết mục đỏ'],
       ['bienban', 'Công bố & biên bản', 'Văn bản đọc tại Đại hội, biên bản A4'],
-      ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký']
+      ['word', 'Xuất biên bản Word', 'Biên bản kiểm phiếu từ mẫu Word'],
+      ['chot', 'Chốt', 'Lưu bản sao, chốt kết quả, nhật ký'],
+      ['ky', 'Kỳ đại hội mới', 'Sau khi đại hội xong: xóa dữ liệu cũ, chọn kỳ mới có bầu cử hay không']
     ];
     $('hSteps').innerHTML = steps.filter(s => pageOn(s[0])).map((s, i) => `<div class="step" data-p="${s[0]}"><span class="no">${i + 1}</span><div><b>${esc(s[1])}</b><br><small class="muted">${esc(s[2])}</small></div></div>`).join('');
     $('hSteps').querySelectorAll('.step').forEach(d => d.onclick = () => show(d.dataset.p));

@@ -79,7 +79,7 @@ const BAU_D = {
   D9: `=IF(OR($B$15="${BAU_OPTS[3]}",$B$15="${BAU_OPTS[2]}"),"Không","Có")`,
   D10: `=IF(OR($B$15="${BAU_OPTS[3]}",$B$15="${BAU_OPTS[1]}"),"Không","Có")`
 };
-async function ensureBauLink() {
+async function ensureBauLink(giuB15) {      // giuB15: vừa chọn loại kỳ ở B15 (sang kỳ mới) → không lấy theo D9/D10 cũ
   if (ensureBauLink.done || S.locked || (KHOA() && KHOA().on)) return false;
   ensureBauLink.done = true;                                                  // mỗi phiên kiểm tra một lần
   return Excel.run(async ctx => {
@@ -94,7 +94,7 @@ async function ensureBauLink() {
     // B15 còn mặc định "Có – bầu cả hai" mà D9/D10 đã chọn "Không" → lấy theo lựa chọn cũ để không đổi ý người dùng
     const offH = String(d.values[0][0]).startsWith('Kh'), offB = String(d.values[1][0]).startsWith('Kh');
     let b15 = g.values[0][1], note = '';
-    if ((b15 === BAU_OPTS[0] || b15 === '') && (offH || offB)) {
+    if (!giuB15 && (b15 === BAU_OPTS[0] || b15 === '') && (offH || offB)) {
       b15 = offH && offB ? BAU_OPTS[3] : offH ? BAU_OPTS[2] : BAU_OPTS[1];
       note = ` B15 lấy theo lựa chọn cũ ở D9/D10: "${b15}".`;
     }
@@ -184,13 +184,17 @@ page('setup', {
       if (t === 'pct' && nv !== '' && (nv < 0 || nv > 1)) return msg(`B${r}: tỷ lệ phải từ 0 đến 100%`, 'err');
       list.push([SH.TT, `B${r}`, [[nv]]]); names.push(`B${r}`);
     }
+    if (names.includes('B15')) for (const [g, r, ten] of [['hdqt', 9, 'HĐQT'], ['bks', 10, 'BKS']]) {      // chuyển sang có bầu cử thì phải có số ghế
+      const i = document.querySelector(`#stForm [data-r="${r}"]`); if (has(g) && i && !(num(Number(i.value)) >= 1)) { i.focus(); return msg(`Kỳ này có bầu ${ten}: nhập số thành viên cần bầu (B${r}) rồi lưu.`, 'err'); }
+    }
     if (!list.length) return msg('Không có thay đổi.', 'info');
     try {
       await write(list);
       await logNK('01_THONG_TIN ' + names.join(','), 'Sửa thiết lập qua add-in', '');
       await this.load();
       if (names.includes('B15')) { await loadState(); buildMenu(); buildNav(); }   // hiện/ẩn các màn bầu cử ngay
-      msg(`Đã lưu ${list.length} ô: ${names.join(', ')}`, 'ok');
+      const thieu = [['hdqt', 9], ['bks', 10]].filter(([g, r]) => has(g) && !(num(this.vals[r]) >= 1)).map(x => 'B' + x[1]);
+      msg(`Đã lưu ${list.length} ô: ${names.join(', ')}` + (thieu.length ? `. Kỳ này có bầu cử nhưng chưa nhập số thành viên cần bầu (${thieu.join(', ')}) – chưa nhập thì không chốt được.` : ''), thieu.length ? 'warn' : 'ok');
     } catch (e) { fail(e); }
   }
 });

@@ -28,8 +28,9 @@ page('bienban', {
   async load() {
     const r = await read({ h: [SH.BBH, 'A8'], b: [SH.BBB, 'A8'], cb: [SH.CB, 'A4:A40'] });
     const st = (name, v) => `<div class="banner ${v[0][0] ? 'warn' : 'ok'} small">${esc(name)}: ${esc(v[0][0] || 'BẢN CHÍNH THỨC – đủ điều kiện in, ký')}</div>`;
-    $('bbSt').innerHTML = st('Biên bản HĐQT', r.h) + st('Biên bản BKS', r.b);
-    this.text = r.cb.map(v => v[0]).filter((v, i, a) => v !== '' || (i > 0 && a[i - 1] !== '')).join('\n').trim();
+    $('bbSt').innerHTML = (bauHas('hdqt') ? st('Biên bản HĐQT', r.h) : '') + (bauHas('bks') ? st('Biên bản BKS', r.b) : '');
+    [['hdqt', SH.BBH], ['bks', SH.BBB]].forEach(([g, s]) => { document.querySelectorAll('.tile').forEach(t => { if (t.dataset.s === s) t.hidden = !bauHas(g); }); });
+    this.text = congBoText(r.cb.map(v => v[0]));
     $('bbDoc').textContent = this.text;
   },
   async copy() {

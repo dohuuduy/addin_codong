@@ -40,7 +40,7 @@ page('chot', {
   },
   async load(quiet) {
     const r = await read({
-      tt: [SH.TT, 'B44:B47'], qh: [SH.KQH, 'Q24'], jh: [SH.KQH, 'J6:J25'], qb: [SH.KQB, 'Q24'], jb: [SH.KQB, 'J6:J25'],
+      tt: [SH.TT, 'B44:B47'], qh: [SH.KQH, 'Q6:Q37'], jh: [SH.KQH, 'J6:J25'], qb: [SH.KQB, 'Q6:Q37'], jb: [SH.KQB, 'J6:J25'],
       ks: [SH.KS, 'A3:F3'], nk: [SH.NK, 'A5:H104']
     });
     const [b44, b45, b46, b47] = r.tt.map(v => v[0]);
@@ -48,19 +48,33 @@ page('chot', {
     // Điều kiện chốt theo "Kỳ này có bầu cử" (01_THONG_TIN!B15) + tờ trình (nếu có)
     const H = bauHas('hdqt') && S.bau !== 'none', B = bauHas('bks') && S.bau !== 'none';
     const choH = H ? r.jh.filter(v => String(v[0]).startsWith('CHỜ')).length : 0, choB = B ? r.jb.filter(v => String(v[0]).startsWith('CHỜ')).length : 0;
-    this.cond = [];
-    if (H) this.cond.push(['Kết quả HĐQT đủ điều kiện xác định (07!Q24)', () => r.qh[0][0] === true]);
-    if (B) this.cond.push(['Kết quả BKS đủ điều kiện xác định (08!Q24)', () => r.qb[0][0] === true]);
-    if (H || B) this.cond.push([`Không còn ứng viên "CHỜ…" (${[H ? 'HĐQT ' + choH : '', B ? 'BKS ' + choB : ''].filter(Boolean).join(', ')})`, () => choH + choB === 0]);
+    // mỗi điều kiện: [tên, đạt?, còn thiếu gì, màn cần tới, tham số, ô cần tới]
+    this.cond = []; this.nhac = [];
+    const Q = (q, n) => q[n - 6][0];
+    if (H) this.cond.push(['Kết quả HĐQT đủ điều kiện xác định (07!Q24)', () => Q(r.qh, 24) === true, Q(r.qh, 37), 'kiemphieu', 'hdqt']);
+    if (B) this.cond.push(['Kết quả BKS đủ điều kiện xác định (08!Q24)', () => Q(r.qb, 24) === true, Q(r.qb, 37), 'kiemphieu', 'bks']);
+    if (H || B) this.cond.push([`Không còn ứng viên "CHỜ…" (${[H ? 'HĐQT ' + choH : '', B ? 'BKS ' + choB : ''].filter(Boolean).join(', ')})`, () => choH + choB === 0, 'còn ứng viên chờ bầu lại hoặc chờ Ban kiểm phiếu', 'ketqua', choH ? 'hdqt' : 'bks']);
+    // 07/08!Q24 không xét số ghế → phải chặn ở đây, nếu không sẽ chốt được kỳ bầu 0 ghế
+    for (const [co, q, ten, o9] of [[H, r.qh, 'HĐQT', 9], [B, r.qb, 'BKS', 10]]) if (co) {
+      if (!(num(Q(q, 6)) >= 1)) this.cond.push([`Đã nhập số thành viên ${ten} cần bầu`, () => false, `ô B${o9} ở Thiết lập đại hội đang trống hoặc bằng 0`, 'setup', undefined, `#stForm [data-r="${o9}"]`]);
+      else if (String(Q(q, 37)).startsWith('THIẾU')) this.nhac.push(`Bầu ${ten}: ${Q(q, 37)}. Vẫn chốt được, nhưng nên có quyết định của Ban kiểm phiếu / Đoàn chủ tịch trước.`);
+    }
+    for (const [co, q, ten] of [[H, r.qh, 'HĐQT'], [B, r.qb, 'BKS']]) if (!co && num(Q(q, 9)) > 0) this.nhac.push(`Kỳ này không bầu ${ten} nhưng sheet kiểm phiếu còn ${num(Q(q, 9))} phiếu bầu cũ. Số phiếu này không vào kết quả và lưu trữ, sẽ được xóa khi sang kỳ mới. Nếu thật ra có bầu ${ten} thì đổi ở Thiết lập đại hội (B15) trước khi chốt.`);
     const ex = await sheetsExist([SH.TTR]);
     if (ex[SH.TTR]) {
-      const t = await read({ i: [SH.TTR, 'I3:I4'], n: [SH.TTR, 'B6:B35'] });
-      if (t.n.some(v => v[0] !== '')) this.cond.push(['Biểu quyết tờ trình có kết quả chính thức (15_TO_TRINH!I3)', () => t.i[0][0] === true]);
+      const t = await read({ i: [SH.TTR, 'C3:I4'], n: [SH.TTR, 'B6:B35'], l: [SH.TTR, 'L3'], m: [SH.TTR, 'T6:T35'] }), [a, b] = t.i;
+      if (t.n.some(v => v[0] !== '')) {
+        const thieu = [num(a[4]) > 0 && `còn ${a[4]} phiếu lỗi`, b[0] !== '' && num(b[0]) !== num(a[2]) && `Ban kiểm phiếu đếm ${b[0]} tờ, đã nhập ${a[2]} tờ`, a[0] !== 'Đã nhập xong' && `đã nhập ${a[2]} phiếu, trạng thái còn "${a[0] || 'trống'}" – nhập hết phiếu thì chọn "Đã nhập xong" rồi Lưu trạng thái`].filter(Boolean);
+        this.cond.push(['Biểu quyết tờ trình có kết quả chính thức (15_TO_TRINH!I3)', () => a[6] === true, thieu.join('; '), num(a[4]) > 0 ? 'kpbq' : 'totrinh', undefined, 'ttSt']);
+        if (a[0] === 'Đã nhập xong' && num(a[2]) === 0) this.nhac.push('Chưa nhập phiếu biểu quyết tờ trình nào. Chỉ đúng khi mọi tờ trình đều dùng "Phần còn lại tính là".');
+        const chua = String(t.l[0][0]).startsWith('Có') ? t.n.map((v, i) => v[0] !== '' && !(num(t.m[i][0]) > 0) ? i + 1 : 0).filter(Boolean) : [];
+        if (chua.length) this.nhac.push(`Tờ trình số ${ltGomSo(chua)} chưa chốt mẫu số lúc biểu quyết, đang tính theo CP dự họp hiện tại.`);
+      }
     }
-    if (!this.cond.length) this.cond.push(['Có ít nhất một nội dung để chốt (bầu cử hoặc tờ trình)', () => false]);
+    if (!this.cond.length) this.cond.push(['Có ít nhất một nội dung để chốt (bầu cử hoặc tờ trình)', () => false, 'kỳ này không bầu cử và chưa có tờ trình', 'totrinh']);
     this.ksBad = r.ks[0][5] === 'KHÔNG HỢP LỆ';
-    this.renderCond();
     this.locked = b45 === 'ĐÃ CHỐT';
+    this.renderCond();
     $('chLock').disabled = b45 === 'ĐÃ CHỐT'; $('chUnlock').disabled = b45 !== 'ĐÃ CHỐT';
     $('chLockF').hidden = b45 === 'ĐÃ CHỐT';
     const k = KY(), kh = KHOA();
@@ -100,13 +114,19 @@ page('chot', {
     catch (e) { fail(e); msg('Không tạo được bản sao tự động – dùng File → Save a Copy.', 'warn'); }
   },
   renderCond() {
-    $('chDk').innerHTML = this.cond.map(c => `<div>${c[1]() ? '<span class="chip ok">✔</span>' : '<span class="chip err">✘</span>'} ${esc(c[0])}</div>`).join('') +
+    const loai = { both: 'bầu HĐQT và BKS', hdqt: 'chỉ bầu HĐQT', bks: 'chỉ bầu BKS', none: 'không bầu cử – chỉ xét tờ trình' }[S.bau || 'both'];
+    $('chDk').innerHTML = `<div class="small" style="margin-bottom:4px">Kỳ này: <b>${loai}</b> <span class="muted">(đổi ở Thiết lập đại hội, B15)</span></div>` +
+      this.cond.map((c, i) => c[1]() ? `<div><span class="chip ok">✔</span> ${esc(c[0])}</div>`
+        : `<div class="item" style="cursor:default"><span class="chip err">✘</span> ${esc(c[0])}${c[2] ? `<small>Còn thiếu: ${esc(c[2])}</small>` : ''}${c[3] && !this.locked ? `<button class="btn auto" data-dk="${i}" style="margin-top:4px">Đến ${esc(PAGES[c[3]].title)} ›</button>` : ''}</div>`).join('') +
+      this.nhac.map(t => `<div class="banner warn small" style="margin-top:4px">${esc(t)}</div>`).join('') +
       (this.ksBad ? '<div class="banner err small" style="margin-top:4px">13_KIEM_SOAT còn mục KHÔNG HỢP LỆ – nên xử lý trước khi chốt.</div>' : '');
+    $('chDk').querySelectorAll('[data-dk]').forEach(b => b.onclick = async () => { const c = this.cond[+b.dataset.dk]; await show(c[3], c[4]); const o = c[5] && ($(c[5]) || document.querySelector(c[5])); if (o) { o.scrollIntoView({ block: 'center' }); o.focus(); } });
   },
   async lock() {
     if (!requireUser()) return;
+    try { await loadState(); await this.load(true); } catch (e) { return fail(e); }      // xét lại điều kiện theo số liệu mới nhất
     const miss = this.cond.filter(c => !c[1]());
-    if (miss.length) return msg('Chưa đủ điều kiện chốt:\n– ' + miss.map(c => c[0]).join('\n– '), 'err');
+    if (miss.length) return msg('Chưa đủ điều kiện chốt:\n– ' + miss.map(c => c[0] + (c[2] ? ': ' + c[2] : '')).join('\n– '), 'err');
     const ma = $('chKyMa').value.trim(), ten = $('chKyTen').value.trim(), pw = $('chPw').value;
     if (!ma) { $('chKyMa').focus(); return msg('Nhập mã kỳ đại hội.', 'err'); }
     if (pw.length < 4) { $('chPw').focus(); return msg('Mật khẩu khóa tối thiểu 4 ký tự.', 'err'); }

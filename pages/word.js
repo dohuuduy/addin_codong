@@ -2,8 +2,8 @@
 const WORD_LIBS = ['https://cdn.jsdelivr.net/npm/pizzip@3.1.7/dist/pizzip.min.js',
   'https://cdn.jsdelivr.net/npm/docxtemplater@3.47.4/build/docxtemplater.js'];
 const WORD_BUILTIN = [
-  { id: 'bb_hdqt', ten: 'Biên bản kiểm phiếu bầu HĐQT', file: 'templates/BB_KiemPhieu_HDQT.docx', out: 'BB_KiemPhieu_HDQT' },
-  { id: 'bb_bks', ten: 'Biên bản kiểm phiếu bầu BKS', file: 'templates/BB_KiemPhieu_BKS.docx', out: 'BB_KiemPhieu_BKS' },
+  { id: 'bb_hdqt', g: 'hdqt', ten: 'Biên bản kiểm phiếu bầu HĐQT', file: 'templates/BB_KiemPhieu_HDQT.docx', out: 'BB_KiemPhieu_HDQT' },
+  { id: 'bb_bks', g: 'bks', ten: 'Biên bản kiểm phiếu bầu BKS', file: 'templates/BB_KiemPhieu_BKS.docx', out: 'BB_KiemPhieu_BKS' },
   { id: 'bb_bq', ten: 'Biên bản kiểm phiếu biểu quyết tờ trình', file: 'templates/BB_KiemPhieu_BieuQuyet.docx', out: 'BB_KiemPhieu_BieuQuyet' }
 ];
 let wordLibP = null;
@@ -26,6 +26,14 @@ function saveBlob(blob, name) {
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
 }
+// dòng BẢN NHÁP của biên bản bầu cử; nhóm kỳ này không bầu thì coi như không có
+const bbNhap = (g, v) => !bauHas(g) || /^KHÔNG SỬ DỤNG/.test(String(v || '')) ? '' : String(v || '');
+// văn bản 12_CONG_BO: chỉ giữ phần HĐQT / BKS mà kỳ này có bầu
+function congBoText(cot) {
+  const i = cot.findIndex(v => /^B\. /.test(String(v))), A = i < 0 ? cot : cot.slice(0, i), B = i < 0 ? [] : cot.slice(i);
+  const h = bauHas('hdqt'), b = bauHas('bks'), L = [...(h ? A : []), ...(b ? B : [])].map(v => h && b ? v : String(v).replace(/^[AB]\. /, ''));
+  return L.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 const safeName = t => norm(t).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
 
 // ---------- dữ liệu truyền vào mẫu ----------
@@ -46,7 +54,7 @@ async function wordData() {
     chu_toa: T(36), thu_ky: T(37), truong_bkp: T(38), bkp_1: T(39), bkp_2: T(40), bkp_3: T(41), bkp_4: T(42),
     nguong_hdqt: P(T(50)), trang_thai_chot: T(45), nguoi_chot: T(46), thoi_diem_chot: fmtDT(T(47)),
     ky_ma: k.ma || '', ky_ten: k.ten || '', ngay_in: fmtDT(nowSerial()), nguoi_in: S.user,
-    cong_bo: r.cb.map(v => v[0]).join('\n').replace(/\n{3,}/g, '\n\n').trim()
+    cong_bo: congBoText(r.cb.map(v => v[0]))
   };
   D.ban_kiem_phieu = [[38, 'Trưởng ban'], [39, 'Thành viên'], [40, 'Thành viên'], [41, 'Thành viên'], [42, 'Thành viên']]
     .filter(x => T(x[0])).map((x, i) => ({ stt: i + 1, ho_ten: T(x[0]), chuc_vu: x[1] }));
@@ -75,7 +83,8 @@ async function wordData() {
     D[p + '_ds'] = L.map((v, i) => ({ stt: i + 1, hang: v[6], ma: v[1], ho_ten: v[2], loai: v[3], so_phieu: N(v[4]), ty_le: P(v[5]), ket_qua: v[9], ghi_chu: v[10] }));
     D[p + '_trung_cu'] = L.filter(v => /^TRÚNG CỬ/i.test(String(v[9]))).map((v, i) => ({ stt: i + 1, ma: v[1], ho_ten: v[2], loai: v[3], so_phieu: N(v[4]), ty_le: P(v[5]) }));
   };
-  grp('hdqt', r.h, r.hp, r.hb[0][0]); grp('bks', r.b, r.bp, r.bb[0][0]);
+  grp('hdqt', bauHas('hdqt') ? r.h : [], r.hp, bbNhap('hdqt', r.hb[0][0])); grp('bks', bauHas('bks') ? r.b : [], r.bp, bbNhap('bks', r.bb[0][0]));   // nhóm không bầu: bỏ ứng viên còn sót từ kỳ trước
+  for (const p of ['hdqt', 'bks']) if (!bauHas(p)) D[p + '_so_trung_cu'] = 0;
   // biểu quyết tờ trình (nếu file đã có sheet 15/16)
   D.to_trinh = []; D.tt_so_phieu = ''; D.tt_so_phieu_hop_le = ''; D.tt_so_thong_qua = ''; D.tt_ban_nhap = '';
   try {
@@ -121,8 +130,11 @@ page('word', {
   },
   async load() {
     const r = await read({ hb: [SH.BBH, 'A8'], bb: [SH.BBB, 'A8'] });
-    $('wdWarn').innerHTML = (r.hb[0][0] || r.bb[0][0]) ? `<div class="banner warn small">Kết quả chưa chính thức – biến <code>{hdqt_ban_nhap}</code>/<code>{bks_ban_nhap}</code> đang có nội dung "BẢN NHÁP…".</div>` : '';
-    $('wdBuiltin').innerHTML = WORD_BUILTIN.map(t => `<div class="item"><b>${esc(t.ten)}</b><div class="row" style="margin-top:4px">
+    const nhap = [['HĐQT', bbNhap('hdqt', r.hb[0][0])], ['BKS', bbNhap('bks', r.bb[0][0])]].filter(x => x[1]).map(x => `Bầu ${x[0]}: ${x[1].replace(/^BẢN NHÁP – /, '')}`);
+    if ((await sheetsExist([SH.TTR]))[SH.TTR]) { const t = await read({ i: [SH.TTR, 'I3:I4'], n: [SH.TTR, 'B6:B35'] }); if (t.n.some(v => v[0] !== '') && t.i[0][0] !== true) nhap.push(`Tờ trình: ${t.i[1][0]}`); }
+    $('wdWarn').innerHTML = nhap.length ? `<div class="banner warn small"><b>Kết quả chưa chính thức</b> – biên bản xuất lúc này sẽ ghi "BẢN NHÁP".${nhap.map(x => '<br>• ' + esc(x)).join('')}<br><button class="btn auto" id="wdChot" style="margin-top:4px">Xem còn thiếu gì ›</button></div>` : '';
+    if ($('wdChot')) $('wdChot').onclick = () => show('chot');
+    $('wdBuiltin').innerHTML = WORD_BUILTIN.filter(t => !t.g || bauHas(t.g)).map(t => `<div class="item"><b>${esc(t.ten)}</b><div class="row" style="margin-top:4px">
       <button class="btn blue" data-x="${t.id}">Xuất Word</button><button class="btn auto" data-dl="${t.id}">Tải mẫu về để sửa</button></div></div>`).join('');
     const C = sget('dhd_tpl') || [];
     $('wdCustom').innerHTML = C.length ? C.map((t, i) => `<div class="item"><b>${esc(t.ten)}</b> <small class="muted">${esc(t.file || '')} · ${Math.round(t.b64.length * 0.75 / 1024)} KB</small>

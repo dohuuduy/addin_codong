@@ -51,10 +51,11 @@ page('kpbq', {
     [...this.sel].forEach(n => { if (!L.some(x => x.n === n)) this.sel.delete(n); });
     const st = r.top[0][0], err = num(r.top[0][4]);
     $('bqTop').innerHTML = `<div class="row"><span>${this.tts.length} tờ trình · ${this.rows.length} / ${L.length} phiếu đã nhập${err ? ` · <b style="color:var(--errfg)">${err} lỗi</b>` : ''}</span>
-        <span class="auto">${chip(st === 'Đã nhập xong' ? 'ĐÃ NHẬP XONG' : String(st || 'ĐANG KIỂM PHIẾU').toUpperCase())}</span><button class="btn auto" id="bqSheet">Sheet</button></div>` +
+        <span class="auto">${chip(st === 'Đã nhập xong' ? 'ĐÃ NHẬP XONG' : String(st || 'ĐANG KIỂM PHIẾU').toUpperCase())}</span><button class="btn auto" id="bqXong">${st === 'Đã nhập xong' ? 'Trạng thái ›' : 'Kết thúc nhập ›'}</button><button class="btn auto" id="bqSheet">Sheet</button></div>` +
       (S.locked ? '<div class="banner err">ĐÃ CHỐT – không được sửa phiếu.</div>' : '') +
       (!this.tts.length ? '<div class="banner warn">Chưa có tờ trình nào – nhập ở "Tờ trình & kết quả".</div>' : '') +
       (st === 'Đã nhập xong' ? '<div class="banner warn small">Trạng thái đang là "Đã nhập xong" – nhập thêm phiếu sẽ làm thay đổi kết quả.</div>' : '');
+    $('bqXong').onclick = async () => { await show('totrinh'); const o = $('ttSt'); if (o) { o.scrollIntoView({ block: 'center' }); o.focus(); } };
     $('bqSheet').onclick = () => go(SH.KBQ, 'B6');
     this.renderList();
     if (this.cur && !quiet) this.lookup(this.cur.n);
