@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.35.1';
+const APP_VER = '1.35.2';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -244,12 +244,15 @@ async function ensureCap(need) {
       // chèn TRƯỚC dòng cuối của mọi vùng trong cùng một lần, rồi mới chép công thức (giữ khớp 02 ↔ 02B dòng+1)
       J.forEach(j => j.ws.getRange(`${j.last}:${j.last + j.k - 1}`).insert(Excel.InsertShiftDirection.down));
       await ctx.sync();
-      J.forEach(j => { j.nc = j.ur.columnIndex + j.ur.columnCount; j.tpl = j.ws.getRange(`A${j.last - 1}:${colLetter(j.nc - 1)}${j.last - 1}`); j.tpl.load('formulasR1C1'); });
+      J.forEach(j => { j.nc = j.ur.columnIndex + j.ur.columnCount; j.tpl = j.ws.getRange(`A${j.last - 1}:${colLetter(j.nc - 1)}${j.last - 1}`); j.tpl.load('formulasR1C1,numberFormat'); });
       await ctx.sync();
       J.forEach(j => j.tpl.formulasR1C1[0].forEach((f, c) => {
         if (!String(f).startsWith('=')) return;
-        const col = colLetter(c);
-        j.ws.getRange(`${col}${j.last}:${col}${j.last + j.k - 1}`).formulasR1C1 = Array.from({ length: j.k }, () => [f]);
+        const col = colLetter(c), r = j.ws.getRange(`${col}${j.last}:${col}${j.last + j.k - 1}`), cot = v => Array.from({ length: j.k }, () => [v]);
+        const chu = j.tpl.numberFormat[0][c] === '@';              // ô định dạng chữ (mã HĐ-, BK- ở 04): ghi thẳng thì Excel lưu công thức thành chữ
+        if (chu) r.numberFormat = cot('General');
+        r.formulasR1C1 = cot(f);
+        if (chu) r.numberFormat = cot('@');
       }));
       await ctx.sync();
     } finally {

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
+           xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+           xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
+           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
+           xsi:type="TaskPaneApp">
+  <Id>51e3b3b2-9faf-44e3-84b7-ae6c79295cdf</Id>
+  <Version>1.33.0.0</Version>
+  <ProviderName>SEAPRIMEXCO</ProviderName>
+  <DefaultLocale>vi-VN</DefaultLocale>
+  <DisplayName DefaultValue="DHD Check-in"/>
+  <Description DefaultValue="Điều khiển bầu cử HĐQT/BKS: check-in, ủy quyền, kiểm phiếu, kết quả, kiểm soát, chốt"/>
+  <IconUrl DefaultValue="https://dohuuduy.github.io/addin_codong/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://dohuuduy.github.io/addin_codong/icon-80.png"/>
+  <SupportUrl DefaultValue="https://dohuuduy.github.io/addin_codong/"/>
+  <AppDomains>
+    <AppDomain>https://dohuuduy.github.io</AppDomain>
+  </AppDomains>
+  <Hosts>
+    <Host Name="Workbook"/>
+  </Hosts>
+  <Requirements>
+    <Sets DefaultMinVersion="1.1">
+      <Set Name="ExcelApi" MinVersion="1.7"/>
+      <Set Name="SharedRuntime" MinVersion="1.1"/>
+    </Sets>
+  </Requirements>
+  <DefaultSettings>
+    <SourceLocation DefaultValue="https://dohuuduy.github.io/addin_codong/taskpane.html?p=home"/>
+  </DefaultSettings>
+  <Permissions>ReadWriteDocument</Permissions>
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
+    <Hosts>
+      <Host xsi:type="Workbook">
+        <Runtimes>
+          <Runtime resid="Home.Url" lifetime="long"/>
+        </Runtimes>
+        <DesktopFormFactor>
+          <FunctionFile resid="Home.Url"/>
+          <ExtensionPoint xsi:type="PrimaryCommandSurface">
+            <OfficeTab id="TabHome">
+            <!-- The DHDCD that do core.js tao rieng cho file dai hoi; nut nay chi hien tren Excel cu -->
+            <Group id="DHD.Grp1">
+              <OverriddenByRibbonApi>true</OverriddenByRibbonApi>
+              <Label resid="Grp1.Label"/>
+              <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
+              <Control xsi:type="Button" id="DHD.Home">
+                <Label resid="Home.Label"/>
+                <Supertip><Title resid="Home.Label"/><Description resid="Home.Tip"/></Supertip>
+                <Icon><bt:Image size="16" resid="Img.home.16"/><bt:Image size="32" resid="Img.home.32"/><bt:Image size="80" resid="Img.home.80"/></Icon>
+                <Action xsi:type="ShowTaskpane"><TaskpaneId>Office.AutoShowTaskpaneWithDocument</TaskpaneId><SourceLocation resid="Home.Url"/></Action>
+              </Control>
+            </Group>
+            </OfficeTab>
+          </ExtensionPoint>
+        </DesktopFormFactor>
+      </Host>
+    </Hosts>
+    <Resources>
+      <bt:Images>
+        <bt:Image id="Img.home.16" DefaultValue="https://dohuuduy.github.io/addin_codong/home-16.png"/>
+        <bt:Image id="Img.home.32" DefaultValue="https://dohuuduy.github.io/addin_codong/home-32.png"/>
+        <bt:Image id="Img.home.80" DefaultValue="https://dohuuduy.github.io/addin_codong/home-80.png"/>
+      </bt:Images>
+      <bt:Urls>
+        <bt:Url id="Home.Url" DefaultValue="https://dohuuduy.github.io/addin_codong/taskpane.html?p=home"/>
+      </bt:Urls>
+      <bt:ShortStrings>
+        <bt:String id="Grp1.Label" DefaultValue="ĐHĐCĐ"/>
+        <bt:String id="Home.Label" DefaultValue="Bảng điều khiển"/>
+      </bt:ShortStrings>
+      <bt:LongStrings>
+        <bt:String id="Home.Tip" DefaultValue="Mở khung add-in: tổng quan và toàn bộ chức năng"/>
+      </bt:LongStrings>
+    </Resources>
+  </VersionOverrides>
+</OfficeApp>

@@ -1,0 +1,19 @@
+BỘ CÀI ADD-IN "DHD Check-in" CHO MÁY KHÁC
+==========================================
+
+CÁCH NHANH: mở file Excel bầu cử, bật macro, thẻ "ĐHĐCĐ – File" -> nhóm Add-in -> Cài / cập nhật.
+Cách đó giúp Excel tự hiện thẻ ĐHĐCĐ mỗi lần mở. Bộ cài dưới đây là cách cũ, mỗi lần mở Excel phải bấm mới hiện thẻ; chỉ dùng khi máy không bật được macro.
+
+1. Chép nguyên thư mục Bo_Cai_Dat này sang máy cần dùng (USB, mạng nội bộ, Zalo...).
+2. Đóng hết Excel trên máy đó.
+3. Bấm đúp CaiDat.cmd  (không cần quyền Administrator).
+4. Mở file Excel bầu cử -> tab "ĐHĐCĐ" trên thanh Ribbon.
+   Nếu chưa thấy: Insert -> My Add-ins -> DEVELOPER ADD-INS -> DHD Check-in.
+
+Gỡ add-in: bấm đúp GoCaiDat.cmd.
+
+Yêu cầu: Excel 2016 trở lên (Microsoft 365 / 2019 / 2021 / 2024) trên Windows, có Internet
+(giao diện add-in được tải từ https://dohuuduy.github.io/addin_codong).
+
+Tự mở khi mở file: trong add-in -> Tổng quan -> mục "Gắn add-in với file này" -> tích chọn -> Ctrl+S.
+Sau đó máy nào đã cài (bước 3) mở file là khung add-in tự hiện ra.
