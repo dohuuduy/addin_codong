@@ -319,15 +319,16 @@ async function tomTatKy() {
   const r = await read({ tt: [SH.TT, 'B4:B18'], h: [SH.KQH, 'A6:K25'], b: [SH.KQB, 'A6:K25'] });
   const T = k => r.tt[k - 4][0];
   const tc = rows => rows.filter(v => v[2] !== '' && /^TRÚNG CỬ/i.test(String(v[9]))).sort((a, b) => num(a[6]) - num(b[6])).map(v => v[2]);
-  let toTrinh = [];
+  let toTrinh = [], cachTinh = '';
   try {
     const ex = await sheetsExist([SH.TTR]);
     if (S.bau === 'none' || S.bau === 'bks') r.h = [];        // kỳ không bầu: không lấy ứng viên còn sót từ kỳ trước
     if (S.bau === 'none' || S.bau === 'hdqt') r.b = [];
+    if (ex[SH.TTR]) cachTinh = TT_CACH[ttCach((await read({ c: [SH.TTR, 'R3'] })).c[0][0])];
     if (ex[SH.TTR]) toTrinh = (await read({ t: [SH.TTR, 'A6:R35'] })).t.filter(v => v[1] !== '').map(v => ({ so: v[0], nd: v[1], dy: v[8], kq: v[17] }));
   } catch (e) { }
   return {
     congTy: T(4), ngayDH: T(5), diaDiem: T(17), nhiemKy: T(18),
-    cpDuHop: T(11), tyLe: T(12), soCD: T(13), trungCuHDQT: tc(r.h), trungCuBKS: tc(r.b), toTrinh
+    cpDuHop: T(11), tyLe: T(12), soCD: T(13), trungCuHDQT: tc(r.h), trungCuBKS: tc(r.b), toTrinh, cachTinh
   };
 }

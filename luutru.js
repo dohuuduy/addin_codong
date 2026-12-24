@@ -24,8 +24,9 @@ async function ltRows(ma, ten, luc, boi, withDuHop) {
     rows.filter(v => v[2] !== '').sort((a, b) => num(a[6]) - num(b[6]))
       .forEach(v => out.push(row(phan, v[6], v[1], v[2], v[3], v[4], v[5], '', '', '', '', '', v[9])));
   if (await (sheetsExist([SH.TTR]).then(x => x[SH.TTR]))) {
-    const t = (await read({ t: [SH.TTR, 'A6:R35'] })).t;
-    t.filter(v => v[1] !== '').forEach(v => out.push(row('TỜ TRÌNH', v[0], '', v[1], `${v[2]} (${v[4]} ${fmtP(v[3], 0)})`, v[7], v[8], v[9], v[10], v[11], v[12], v[6], v[17])));
+    const { t, c } = await read({ t: [SH.TTR, 'A6:V35'], c: [SH.TTR, 'R3'] }), cach = ttCach(c[0][0]);      // không ghi cách tính = CP dự họp
+    const ghi = v => cach === 1 ? '; mẫu số: CP đã nộp phiếu' : cach === 2 ? `; không nộp phiếu tính là Đồng ý: ${fmtN(v[21], 0)} CP` : '';
+    t.filter(v => v[1] !== '').forEach(v => out.push(row('TỜ TRÌNH', v[0], '', v[1], `${v[2]} (${v[4]} ${fmtP(v[3], 0)})${ghi(v)}`, v[7], v[8], v[9], v[10], v[11], v[12], v[6], v[17])));
   }
   if (withDuHop) r.dk.filter(v => v[1] !== '' && num(v[4]) > 0)
     .forEach(v => out.push(row('DỰ HỌP', v[0], v[1], v[2], '', v[3], '', v[4], '', '', '', '', '')));

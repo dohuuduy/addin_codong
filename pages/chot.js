@@ -64,14 +64,17 @@ page('chot', {
     for (const [co, q, ten] of [[H, r.qh, 'HĐQT'], [B, r.qb, 'BKS']]) if (!co && num(Q(q, 9)) > 0) this.nhac.push(`Kỳ này không bầu ${ten} nhưng sheet kiểm phiếu còn ${num(Q(q, 9))} phiếu bầu cũ. Số phiếu này không vào kết quả và lưu trữ, sẽ được xóa khi sang kỳ mới. Nếu thật ra có bầu ${ten} thì đổi ở Thiết lập đại hội (B15) trước khi chốt.`);
     const ex = await sheetsExist([SH.TTR]);
     if (ex[SH.TTR]) {
-      const t = await read({ i: [SH.TTR, 'C3:I4'], n: [SH.TTR, 'B6:B35'], l: [SH.TTR, 'L3'], m: [SH.TTR, 'T6:T35'] }), [a, b] = t.i;
+      const t = await read({ i: [SH.TTR, 'C3:I4'], n: [SH.TTR, 'B6:B35'], l: [SH.TTR, 'L3'], m: [SH.TTR, 'T6:T35'], c: [SH.TTR, 'R3'], k: [SH.TTR, 'R6:R35'] }), [a, b] = t.i, cach = ttCach(t.c[0][0]);
       if (t.n.some(v => v[0] !== '')) {
         this.coTT = true;
-        const thieu = [num(a[4]) > 0 && `còn ${a[4]} phiếu lỗi`, b[0] !== '' && num(b[0]) !== num(a[2]) && `Ban kiểm phiếu đếm ${b[0]} tờ, đã nhập ${a[2]} tờ`, a[0] !== 'Đã nhập xong' && `đã nhập ${a[2]} phiếu, trạng thái còn "${a[0] || 'trống'}" – nhập hết phiếu thì chọn "Đã nhập xong" rồi Lưu trạng thái`].filter(Boolean);
+        const thieu = [cach && b[0] === '' && `cách tính "${TT_CACH[cach]}" cần số tờ phiếu Ban kiểm phiếu đếm`, num(a[4]) > 0 && `còn ${a[4]} phiếu lỗi`, b[0] !== '' && num(b[0]) !== num(a[2]) && `Ban kiểm phiếu đếm ${b[0]} tờ, đã nhập ${a[2]} tờ`, a[0] !== 'Đã nhập xong' && `đã nhập ${a[2]} phiếu, trạng thái còn "${a[0] || 'trống'}" – nhập hết phiếu thì chọn "Đã nhập xong" rồi Lưu trạng thái`].filter(Boolean);
         this.cond.push(['Biểu quyết tờ trình có kết quả chính thức (15_TO_TRINH!I3)', () => a[6] === true, thieu.join('; '), num(a[4]) > 0 ? 'kpbq' : 'totrinh', undefined, 'ttSt', 'tt']);
+        const ko = t.k.map((v, i) => t.n[i][0] !== '' && String(v[0]).startsWith('CHƯA') ? `số ${i + 1}: ${String(v[0]).toLowerCase()}` : '').filter(Boolean);
+        if (ko.length) this.cond.push(['Mọi tờ trình đều tính được kết quả', () => false, 'tờ trình ' + ko.join('; '), 'totrinh', undefined, '', 'tt']);
+        if (cach === 2) this.nhac.push(TT_CACH_CB);
         if (a[0] === 'Đã nhập xong' && num(a[2]) === 0) this.nhac.push('Chưa nhập phiếu biểu quyết tờ trình nào. Chỉ đúng khi mọi tờ trình đều dùng "Phần còn lại tính là".');
-        const chua = String(t.l[0][0]).startsWith('Có') ? t.n.map((v, i) => v[0] !== '' && !(num(t.m[i][0]) > 0) ? i + 1 : 0).filter(Boolean) : [];
-        this.chuaMau = String(t.l[0][0]).startsWith('Có') ? chua : ['mọi'];
+        const chua = cach !== 1 && String(t.l[0][0]).startsWith('Có') ? t.n.map((v, i) => v[0] !== '' && !(num(t.m[i][0]) > 0) ? i + 1 : 0).filter(Boolean) : [];
+        this.chuaMau = !cach && String(t.l[0][0]).startsWith('Có') ? chua : ['mọi']; this.cachTT = cach;      // hai cách kia tính từ CP của từng phiếu và CP không nộp: sửa tham dự là đổi kết quả
         if (chua.length) this.nhac.push(`Tờ trình số ${ltGomSo(chua)} chưa chốt mẫu số lúc biểu quyết, đang tính theo CP dự họp hiện tại.`);
       }
     }
@@ -136,7 +139,7 @@ page('chot', {
     if (p === 'td') return this.soCD > 0 ? [] : [['Có cổ đông dự họp', null, 'chưa có lượt check-in nào', 'checkin']];
     const L = this.cond.filter(c => c[6] === p && !c[1]());
     // tỷ lệ tờ trình chưa chốt mẫu số còn chạy theo số CP dự họp → phải chốt mẫu số hoặc chốt phần Tham dự trước
-    if (p === 'tt' && (this.chuaMau || []).length && !phanChot('td')) L.push(['Mẫu số tính tỷ lệ đã cố định', null, 'chốt mẫu số ở Tờ trình & kết quả, hoặc chốt phần Tham dự trước', 'totrinh']);
+    if (p === 'tt' && (this.chuaMau || []).length && !phanChot('td')) L.push(['Mẫu số tính tỷ lệ đã cố định', null, this.cachTT ? 'chốt phần Tham dự trước, vì cách tính đang chọn phụ thuộc số CP dự họp' : 'chốt mẫu số ở Tờ trình & kết quả, hoặc chốt phần Tham dự trước', 'totrinh']);
     return L;
   },
   renderPhan() {

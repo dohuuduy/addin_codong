@@ -34,11 +34,12 @@ page('kpbq', {
       $('bqTop').innerHTML = '<div class="banner warn">Chưa có sheet tờ trình. Vào "Tờ trình & kết quả" để tạo và nhập tờ trình trước.</div><button class="btn blue" id="bqGoTT">Tờ trình & kết quả ›</button>';
       $('bqGoTT').onclick = () => show('totrinh'); this.ready = false; return;
     }
-    if (!quiet && !this.upg) { this.upg = true; try { if (await ttUpgrade()) msg('Đã nâng cấp sheet tờ trình: chốt mẫu số lúc biểu quyết, cách tính phiếu để trống, chỉ nhập ý kiến ít (phần còn lại tự tính). Nhớ Lưu (Ctrl+S).', 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
-    const r = await read({ tt: [SH.TTR, 'A6:U35'], top: [SH.TTR, 'C3:I4'], opt: [SH.TTR, 'L4'], k: [SH.KBQ, `A${KBQ_FIRST}:AN${R(SH.KBQ)}`], dk: [SH.DK, `A6:F${R(SH.DK)}`] });
+    if (!quiet && !this.upg) { this.upg = !S.locked && !phanChot('tt'); try { const m = await ttUpgrade(); if (m) msg(m, 'ok'); } catch (e) { console.warn('ttUpgrade', e); } }
+    const r = await read({ tt: [SH.TTR, 'A6:U35'], top: [SH.TTR, 'C3:I4'], opt: [SH.TTR, 'L4'], ct: [SH.TTR, 'R3'], k: [SH.KBQ, `A${KBQ_FIRST}:AN${R(SH.KBQ)}`], dk: [SH.DK, `A6:F${R(SH.DK)}`] });
     this.ready = true;
     this.trong = r.opt[0][0] || TT_TRONG[0];
-    this.tts = r.tt.map((v, i) => ({ n: i + 1, text: v[1], kq: v[17], pct: v[8], cl: v[18] })).filter(x => x.text !== '');
+    const cach = ttCach(r.ct[0][0]);                     // cột S chỉ có tác dụng với cách "CP dự họp"
+    this.tts = r.tt.map((v, i) => ({ n: i + 1, text: v[1], kq: v[17], pct: v[8], cl: cach ? '' : v[18] })).filter(x => x.text !== '');
     // ý nghĩa khi để trống tờ trình t: '' = không được để trống
     this.blankAs = t => t.cl ? t.cl : this.trong === TT_TRONG[0] ? 'Không ý kiến' : this.trong === TT_TRONG[1] ? 'Không hợp lệ' : '';
     this.rows = r.k.map((v, i) => ({ row: KBQ_FIRST + i, v, n: bqNo(v[1]) })).filter(x => x.v[1] !== '' && x.v[1] != null);

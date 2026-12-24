@@ -86,14 +86,17 @@ async function wordData() {
   grp('hdqt', bauHas('hdqt') ? r.h : [], r.hp, bbNhap('hdqt', r.hb[0][0])); grp('bks', bauHas('bks') ? r.b : [], r.bp, bbNhap('bks', r.bb[0][0]));   // nhóm không bầu: bỏ ứng viên còn sót từ kỳ trước
   for (const p of ['hdqt', 'bks']) if (!bauHas(p)) D[p + '_so_trung_cu'] = 0;
   // biểu quyết tờ trình (nếu file đã có sheet 15/16)
-  D.to_trinh = []; D.tt_so_phieu = ''; D.tt_so_phieu_hop_le = ''; D.tt_so_thong_qua = ''; D.tt_ban_nhap = '';
+  D.to_trinh = []; D.tt_so_phieu = ''; D.tt_so_phieu_hop_le = ''; D.tt_so_thong_qua = ''; D.tt_ban_nhap = ''; D.cach_tinh = ''; D.mau_so_la = ''; D.ty_le_tren = '';
   try {
     const ex = await sheetsExist([SH.TTR]);
     if (ex[SH.TTR]) {
-      const t = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:U35'], l3: [SH.TTR, 'L3'], b11: [SH.TT, 'B11'] });
-      const chotOn = String(t.l3[0][0]).startsWith('Có');
+      const t = await read({ top: [SH.TTR, 'C3:I4'], t: [SH.TTR, 'A6:V35'], l3: [SH.TTR, 'L3'], r3: [SH.TTR, 'R3'], b11: [SH.TT, 'B11'] });
+      const cach = ttCach(t.r3[0][0]), chotOn = String(t.l3[0][0]).startsWith('Có') && cach !== 1;
+      const b11 = num(t.b11[0][0]), dh = v => cach === 1 && b11 > 0 ? 'Tính trên tổng số cổ phần dự họp: ' + [['Đồng ý', 7], ['Không đồng ý', 9], ['Không ý kiến', 11], ['Không hợp lệ', 13], ['Không nộp phiếu', 15]].map(([k, i]) => `${k} ${P(num(v[i]) / b11)}`).join('; ') + (loaiTru(v) > 0 ? '; Không tính (có lợi ích liên quan) ' + P(loaiTru(v) / b11) : '') + '.' : '';
+      const DH = 'tổng số cổ phần có quyền biểu quyết của cổ đông dự họp';
+      D.cach_tinh = TT_CACH[cach]; D.mau_so_la = [DH, DH + ' và đã nộp phiếu biểu quyết', DH + '; cổ phần không nộp phiếu được tính là Đồng ý'][cach]; D.ty_le_tren = cach === 1 ? 'Tỷ lệ / CP đã nộp phiếu' : 'Tỷ lệ / CP biểu quyết dự họp';
       const goc = v => (chotOn && num(v[19]) > 0) ? num(v[19]) : num(t.b11[0][0]);   // mẫu số gốc: số đã chốt lúc biểu quyết hoặc CP dự họp
-      const loaiTru = v => goc(v) - num(v[6]);   // CP loại khỏi mẫu số = phiếu "Không tính" (lợi ích liên quan) + nhập tay cột F
+      const loaiTru = v => cach === 1 ? num(t.b11[0][0]) - num(v[6]) - num(v[15]) : goc(v) - num(v[6]);   // CP loại khỏi mẫu số = phiếu "Không tính" (lợi ích liên quan) + nhập tay cột F
       const [, , e3, , , , i3] = t.top[0], [, , e4, , g4, , i4] = t.top[1];
       D.tt_so_phieu = N(e3); D.tt_so_phieu_hop_le = N(e4); D.tt_so_thong_qua = g4; D.tt_ban_nhap = i3 === true ? '' : 'BẢN NHÁP – ' + i4;
       D.to_trinh = t.t.filter(v => v[1] !== '').map(v => ({
@@ -102,7 +105,7 @@ async function wordData() {
         mau_so_chot: chotOn && num(v[19]) > 0 ? N(v[19]) : '', chot_luc: chotOn && num(v[19]) > 0 ? fmtDT(v[20]) : '',
         dong_y: N(v[7]), tl_dong_y: P(v[8]), khong_dong_y: N(v[9]), tl_khong_dong_y: P(v[10]),
         khong_y_kien: N(v[11]), tl_khong_y_kien: P(v[12]), khong_hop_le: N(v[13]), tl_khong_hop_le: P(v[14]),
-        khong_bieu_quyet: N(v[15]), tl_khong_bieu_quyet: P(v[16]), ket_qua: v[17]
+        tl_tren_du_hop: dh(v), cp_khong_nop: cach === 2 && num(v[21]) ? N(v[21]) : '', khong_bieu_quyet: N(v[15]), tl_khong_bieu_quyet: P(v[16]), ket_qua: v[17]
       }));
     }
   } catch (e) { console.warn('to_trinh', e); }
@@ -140,6 +143,7 @@ page('word', {
     $('wdCustom').innerHTML = C.length ? C.map((t, i) => `<div class="item"><b>${esc(t.ten)}</b> <small class="muted">${esc(t.file || '')} · ${Math.round(t.b64.length * 0.75 / 1024)} KB</small>
       <div class="row" style="margin-top:4px"><button class="btn blue" data-cx="${i}">Xuất Word</button><button class="btn auto" data-cdl="${i}">Tải mẫu</button><button class="btn danger auto" data-cdel="${i}">Xóa</button></div></div>`).join('')
       : '<div class="small muted">Chưa có. Tải "mẫu có sẵn" về, sửa trong Word theo ý (giữ nguyên các {biến}), rồi thêm vào đây.</div>';
+    if (C.length && (await sheetsExist([SH.TTR]))[SH.TTR]) { const c = ttCach((await read({ r: [SH.TTR, 'R3'] })).r[0][0]); if (c) $('wdCustom').insertAdjacentHTML('afterbegin', `<div class="banner warn small">Kỳ này tính tỷ lệ tờ trình theo "${esc(TT_CACH[c])}". Mẫu riêng của bạn cần ghi rõ điều đó: thêm biến <code>{mau_so_la}</code>${c === 2 ? ' và <code>{cp_khong_nop}</code>' : ''}, hoặc tải mẫu có sẵn mới về dùng.</div>`); }
     const el = this.el || document;
     document.querySelectorAll('#wdBuiltin [data-x]').forEach(b => b.onclick = () => this.run(WORD_BUILTIN.find(t => t.id === b.dataset.x)));
     document.querySelectorAll('#wdBuiltin [data-dl]').forEach(b => b.onclick = async () => {

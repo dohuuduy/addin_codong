@@ -18,6 +18,33 @@ SH.IA = '18_IN_AN';                       // sổ theo dõi in (add-in tự tạ
 const inLS = (k, v) => { try { if (v === undefined) return localStorage.getItem('dhd_in_' + k); localStorage.setItem('dhd_in_' + k, v); } catch (e) { return null; } };
 
 const inMaCD = ma => { const t = norm(ma).toUpperCase().replace(/[^\x21-\x7e]/g, ''); return t ? 'CD-' + t : ''; };
+// ---------- thông tin in trên thư mời + giấy ủy quyền (lưu trong file, khóa dhd_thumoi) ----------
+// [khóa, nhãn, gợi ý, bắt buộc, theo từng lần họp]; đổi ngày họp ở 01_THONG_TIN thì các mục theo lần họp phải xác nhận lại
+const TM_O = [
+  ['loai_hop', 'Loại đại hội', 'thường niên hoặc bất thường', 1, 0], ['tru_so', 'Địa chỉ trụ sở chính', '', 1, 0], ['ma_dn', 'Mã số doanh nghiệp', '', 1, 0],
+  ['dien_thoai', 'Điện thoại liên hệ', '', 0, 0], ['email', 'Email', '', 0, 0], ['website', 'Website công ty', '', 0, 0],
+  ['chu_tich', 'Chủ tịch HĐQT ký thư mời', '', 1, 0], ['nhan_uq', 'Người của HĐQT nhận ủy quyền', 'VD: Ông/Bà … – Chủ tịch HĐQT. Để trống thì không in dòng này', 0, 0],
+  ['gio_hop', 'Giờ họp', 'VD: 08 giờ 00', 1, 1], ['gio_don', 'Giờ đón khách', 'VD: 07 giờ 00', 0, 1], ['ngay_chot', 'Ngày chốt danh sách cổ đông', 'VD: 05/03/2027. Không quá 10 ngày trước ngày gửi thư mời', 1, 1],
+  ['han_xac_nhan', 'Hạn xác nhận, gửi giấy ủy quyền', 'VD: 16 giờ 00 ngày 31/03/2027', 1, 1], ['ngay_thu', 'Ngày ký thư mời', 'VD: 12/03/2027. Thư gửi chậm nhất 21 ngày trước ngày họp', 1, 1],
+  ['duong_dan', 'Đường dẫn xem và tải tài liệu họp', 'Địa chỉ trang có đủ chương trình, tài liệu, phiếu biểu quyết, dự thảo nghị quyết. Nên dưới 100 ký tự để mẫu Excel không bị cắt', 1, 1],
+  ['noi_dung_hop', 'Nội dung họp (mỗi ý một dòng, tối đa 6 dòng)', '', 1, 1]
+];
+const TM_ND = '- Báo cáo của HĐQT, Ban Tổng Giám đốc, Ban kiểm soát;\n- Báo cáo tài chính đã kiểm toán;\n- Kế hoạch sản xuất kinh doanh;\n- Phân phối lợi nhuận, cổ tức; thù lao HĐQT, BKS;\n- Các nội dung khác thuộc thẩm quyền ĐHĐCĐ.';
+const tmDoc = () => Object.assign({ loai_hop: 'thường niên', noi_dung_hop: TM_ND }, sget('dhd_thumoi') || {});
+const tmCu = d5 => { const o = sget('dhd_thumoi'); return !!o && Math.floor(num(o.ngay)) !== Math.floor(num(d5)); };      // đã nhập cho ngày họp khác
+const tmThieu = d5 => { const o = tmDoc(), cu = !sget('dhd_thumoi') || tmCu(d5); return TM_O.filter(x => x[3] && (cu && x[4] || !String(o[x[0]] || '').trim())).map(x => x[1]); };
+// số dòng nội dung họp khi in (cột in chứa khoảng 52 ký tự)
+const tmDong = s => String(s || '').split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length / 52)), 0);
+function tmBien(d5) {
+  const o = tmDoc(), cu = !sget('dhd_thumoi') || tmCu(d5), V = {};
+  TM_O.forEach(([k, , , bb, ky]) => { const v = cu && ky ? '' : String(o[k] || '').trim(); V[k] = v || (bb ? '....................' : ''); });
+  V.loai_hop = V.loai_hop.toLowerCase(); V.loai_hop_hoa = V.loai_hop.toUpperCase();
+  V.lien_he = [['Điện thoại', V.dien_thoai], ['Email', V.email], ['Website', V.website]].filter(x => x[1]).map(x => x.join(': ')).join(' · ');
+  V.don_khach = V.gio_don ? ` (đón khách từ ${V.gio_don})` : '';
+  V.dong_nhan_uq = V.nhan_uq ? '☐ ' + V.nhan_uq : '';
+  V.bau_cu = S.bau === 'none' ? '' : ', bầu cử'; V.ds_ung_vien = S.bau === 'none' ? '' : ', danh sách ứng viên';
+  return V;
+}
 // ---------- dữ liệu ----------
 async function inData(loai) {
   const q = { tt: [SH.TT, 'A4:B18'], uv: [SH.UV, 'A5:F44'] };
@@ -31,6 +58,7 @@ async function inData(loai) {
     cong_ty: T(4), ngay_dh: fmtD(d5), ngay: dt ? pad2(dt.getUTCDate()) : '....', thang: dt ? pad2(dt.getUTCMonth() + 1) : '....', nam: dt ? dt.getUTCFullYear() : '........',
     dia_diem: T(17), nhiem_ky: T(18), so_tv_hdqt: T(9), so_tv_bks: T(10), ngay_in: fmtDT(nowSerial()), nguoi_in: S.user
   };
+  if (loai === 'thumoi') Object.assign(C, tmBien(d5));
   const RAW = {};                       // số gốc – ô Excel chỉ chứa đúng {bien} thì ghi số (giữ định dạng số của ô)
   const lists = {};
   if (loai === 'hdqt' || loai === 'bks') {
@@ -65,7 +93,7 @@ async function inData(loai) {
       };
     });
   }
-  return { C, lists, recs, hasTTR };
+  return { C, lists, recs, hasTTR, d5 };
 }
 // n0 = số lần phiếu này đã in trước đó
 const inRecData = (d, x, n0 = 0) => Object.assign({ qr: x.V.ma_quet, ma_vach: x.V.ma_quet, lan_in: n0 + 1, in_lai: n0 ? `IN LẠI (lần ${n0 + 1})` : '' }, d.C, d.lists, x.V);
@@ -328,14 +356,28 @@ function inMauSpec(L, d) {
   const kv = (r, k, v, o = {}) => [B(`A${r}:B${r}`, k), B(`C${r}:${r >= 7 && r <= 9 ? 'E' : 'F'}${r}`, v, { b: 1, s: 1, ...o })];   // F7:F9 dành cho mã QR
   let cells = [...head, B('F7:F9', '{qr}', { c: 1 })], last = 0, table = null, heights = { 7: 22, 8: 22, 9: 22 };
   if (L.id === 'thumoi') {
-    cells.push(B('A4:F4', 'THƯ MỜI', { b: 1, c: 1, z: 16 }), B('A5:F5', 'HỌP ĐẠI HỘI ĐỒNG CỔ ĐÔNG THƯỜNG NIÊN NĂM {nam}', { b: 1, c: 1 }),
-      ...kv(7, 'Kính gửi Quý cổ đông:', '{ho_ten}'), ...kv(8, 'Mã cổ đông:', '{ma_cd}'), ...kv(9, 'Số CMND/CCCD/ĐKKD:', '{so_dksh}'),
-      ...kv(10, 'Địa chỉ:', '{dia_chi}'), ...kv(11, 'Số cổ phần sở hữu:', '{so_cp}', { n: 1 }),
-      B('A13:F13', '{cong_ty} trân trọng kính mời Quý cổ đông đến tham dự Đại hội đồng cổ đông thường niên năm {nam}:', { wr: 1 }),
-      ...kv(14, 'Thời gian:', 'ngày {ngay_dh}'), ...kv(15, 'Địa điểm:', '{dia_diem}'),
-      B('A17:F17', 'Khi đến dự Đại hội, Quý cổ đông vui lòng mang theo Thư mời này và CMND/CCCD/Hộ chiếu. Trường hợp không tham dự được, Quý cổ đông có thể ủy quyền cho người khác tham dự.', { wr: 1, i: 1 }),
-      B('D19:F19', 'TM. HỘI ĐỒNG QUẢN TRỊ', { b: 1, c: 1 }), B('D20:F20', '(Ký, ghi rõ họ tên)', { i: 1, c: 1 }));
-    Object.assign(heights, { 13: 34, 17: 48 }); last = 25;
+    // nửa trên thư mời (dòng 1–30), nửa dưới giấy ủy quyền; cột A:B trái, D:F phải. In vừa 1 trang A4
+    const T = (a, t, o = {}) => B(a, t, { z: 9.5, wr: 1, tr: 1, ...o }), G = (a, t, o = {}) => B(a, t, { z: 9.5, c: 1, ...o }), CH = '.'.repeat(90);
+    cells = [B('A1:E1', '{cong_ty}', { b: 1, s: 1, z: 11 }), B('A2:E2', 'Trụ sở: {tru_so} · Mã số doanh nghiệp: {ma_dn}', { s: 1, z: 8.5 }), B('A3:E3', '{lien_he}', { s: 1, z: 8.5 }),
+      B('A4:E5', 'THƯ MỜI', { b: 1, c: 1, z: 17 }), B('A6:E6', 'HỌP ĐẠI HỘI ĐỒNG CỔ ĐÔNG {loai_hop_hoa} NĂM {nam}', { b: 1, c: 1, z: 11 }), B('F1:F5', '{qr}', { c: 1 }), B('F6', 'Mã check-in', { c: 1, z: 8 }),
+      T('A7:F8', 'Kính gửi Quý cổ đông: {ho_ten}', { b: 1, z: 10.5, f: '#EDEDED', tr: 0 }), T('A9:F10', 'Mã cổ đông: {ma_cd} · Số cổ phần sở hữu: {so_cp} · Địa chỉ: {dia_chi}', { f: '#EDEDED', tr: 0 }),
+      T('A12:B13', 'Hội đồng quản trị trân trọng kính mời Quý cổ đông tham dự Đại hội đồng cổ đông {loai_hop} năm {nam}:'),
+      T('A14:B15', '1. Thời gian: {gio_hop} ngày {ngay_dh}{don_khach}.'), T('A16:B18', '2. Địa điểm: {dia_diem}.'), T('A19:B20', '3. Thành phần: cổ đông có tên trong danh sách chốt ngày {ngay_chot}.'),
+      T('A21:B25', '4. Thủ tục: mang CCCD/Hộ chiếu và Thư mời này (nếu có); đại diện tổ chức mang thêm giấy tờ chứng minh là người đại diện, hoặc Giấy ủy quyền. Người được ủy quyền nộp bản chính Giấy ủy quyền (nếu chưa gửi) và xuất trình CCCD/Hộ chiếu.'),
+      T('A26:B29', '5. Tài liệu họp (chương trình, tài liệu, phiếu biểu quyết, dự thảo nghị quyết{ds_ung_vien}): xem và tải tại {duong_dan}'),
+      T('D12:F12', '6. Nội dung họp (chi tiết theo Chương trình họp đăng kèm):', { b: 1 }), T('D13:F18', '{noi_dung_hop}'), T('D19:F22', '7. Xác nhận: vui lòng xác nhận dự họp hoặc gửi Giấy ủy quyền trước {han_xac_nhan} theo điện thoại, email hoặc địa chỉ trụ sở nêu trên. Sau hạn này vẫn được đăng ký và nộp giấy tại Đại hội.'),
+      G('D23:F23', 'Ngày {ngay_thu}', { i: 1 }), G('D24:F24', 'TM. HỘI ĐỒNG QUẢN TRỊ', { b: 1 }), G('D25:F25', 'CHỦ TỊCH', { b: 1 }), G('D29:F29', '{chu_tich}', { b: 1 }),
+      B('A30:F30', '✂ Cắt theo đường này khi gửi Giấy ủy quyền', { i: 1, c: 1, z: 7.5, cat: 1 }),
+      G('A31:B31', 'CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', { b: 1 }), G('A32:B32', 'Độc lập – Tự do – Hạnh phúc', { b: 1 }), G('A33:B34', 'GIẤY ỦY QUYỀN', { b: 1, z: 15 }), G('A35:B35', 'Dự họp Đại hội đồng cổ đông {loai_hop} năm {nam}', { i: 1 }), G('A36:B36', 'Kính gửi: {cong_ty}', { s: 1 }),
+      T('A37:B37', 'I. BÊN ỦY QUYỀN (CỔ ĐÔNG)', { b: 1 }), T('A38:B40', 'Họ tên / Tổ chức: {ho_ten}'), T('A41:B41', 'Mã cổ đông: {ma_cd}'), T('A42:B42', 'Số CCCD/Hộ chiếu/ĐKDN: {so_dksh}'), B('A43:B43', 'Người đại diện (nếu là tổ chức): ' + CH.slice(0, 40), { z: 9.5 }), T('A44:B44', 'Số cổ phần sở hữu: {so_cp} cổ phần'),
+      T('A45:B45', 'II. BÊN ĐƯỢC ỦY QUYỀN (mỗi người nhận một giấy)', { b: 1 }), B('A46:B46', '{dong_nhan_uq}', { z: 9.5, s: 1 }),
+      ...[['☐ Người khác – Họ tên / Tổ chức: ', 38], ['Số CCCD/Hộ chiếu/ĐKDN: ', 52], ['Ngày cấp, nơi cấp: ', 64], ['Địa chỉ: ', 78], ['Điện thoại: ', 72]].map(([t, n], i) => B(`A${47 + i}:B${47 + i}`, t + CH.slice(0, n), { z: 9.5 })),
+      T('D31:F31', 'III. NỘI DUNG ỦY QUYỀN', { b: 1, tr: 0 }), T('D32:F32', '1. Số cổ phần được ủy quyền:', { b: 1 }), T('D33:F33', '☐ Toàn bộ {so_cp} cổ phần'), B('D34:F34', '☐ Một phần: ' + CH.slice(0, 50) + ' cổ phần', { z: 9.5 }),
+      T('D35:F40', '2. Phạm vi: thay mặt cổ đông dự họp, phát biểu, biểu quyết{bau_cu} tất cả nội dung thuộc chương trình họp Đại hội đồng cổ đông {loai_hop} năm {nam} của {cong_ty} theo số cổ phần nêu trên. Chỉ ủy quyền lại khi cổ đông đồng ý bằng văn bản.'),
+      T('D41:F43', '3. Thời hạn: từ ngày ký đến khi Đại hội ngày {ngay_dh} bế mạc, gồm cả thời gian hoãn theo Điều lệ; không dùng cho cuộc họp triệu tập lần sau.'), T('D44:F45', '4. Trách nhiệm: hai bên chịu trách nhiệm về việc ủy quyền này và cam kết tuân thủ pháp luật, Điều lệ, Quy chế của Đại hội.'),
+      G('D46:F46', '................, ngày ...... tháng ...... năm {nam}'), G('D47', 'BÊN ĐƯỢC ỦY QUYỀN', { b: 1, z: 9 }), G('E47:F47', 'BÊN ỦY QUYỀN', { b: 1, z: 9 }), G('D48', '(Ký, ghi rõ họ tên)', { i: 1, z: 8 }), G('E48:F48', '(Ký, ghi rõ họ tên)', { i: 1, z: 8 })];
+    last = 56; heights = {}; for (let i = 1; i <= last; i++) heights[i] = i >= 46 && i <= 51 ? 16 : i === 31 ? 20 : 12.8;
+    return { cells, last, table, heights, cols: [100, 136, 14, 120, 56, 64], le: 28 };
   } else {
     const bq = L.id === 'bq', ten = L.id === 'hdqt' ? 'HỘI ĐỒNG QUẢN TRỊ' : 'BAN KIỂM SOÁT';
     cells.push(B('A4:F4', bq ? 'PHIẾU BIỂU QUYẾT' : `PHIẾU BẦU CỬ THÀNH VIÊN ${ten}`, { b: 1, c: 1, z: 15 }),
@@ -364,7 +406,7 @@ function inMauSpec(L, d) {
 }
 // Tạo (hoặc tạo lại) sheet mẫu. Mẫu cũ không bị xóa: đổi tên thành …_CU, _CU2… Trả tên sheet cũ hoặc ''
 async function inMakeExcelTpl(L, d, sheets) {
-  const { cells, last, table, heights, cols } = inMauSpec(L, d); let cu = '';
+  const { cells, last, table, heights, cols, le = 40 } = inMauSpec(L, d); let cu = '';
   await Excel.run(async ctx => {
     const ex = ctx.workbook.worksheets.getItemOrNullObject(L.sheet); ex.load('name'); await ctx.sync();
     if (!ex.isNullObject) {
@@ -383,12 +425,13 @@ async function inMakeExcelTpl(L, d, sheets) {
       if (x.b) g.format.font.bold = true; if (x.i) g.format.font.italic = true; if (x.z) g.format.font.size = x.z;
       g.format.horizontalAlignment = x.c ? 'Center' : x.r ? 'Right' : 'Left';
       if (x.wr) g.format.wrapText = true; if (x.s) g.format.shrinkToFit = true; if (x.n) g.numberFormat = [['#,##0']];
-      if (x.f) g.format.fill.color = '#D9E2F3';
+      if (x.f) g.format.fill.color = typeof x.f === 'string' ? x.f : '#D9E2F3'; if (x.tr) g.format.verticalAlignment = 'Top';
+      if (x.cat) { const b = g.format.borders.getItem('EdgeBottom'); b.style = 'Dash'; b.color = '#7F7F7F'; }
     });
     if (table) { const t = ws.getRange(table); ['EdgeTop', 'EdgeBottom', 'EdgeLeft', 'EdgeRight', 'InsideVertical', 'InsideHorizontal'].forEach(e => { const b = t.format.borders.getItem(e); b.style = 'Continuous'; b.color = '#000000'; }); }
     ws.pageLayout.setPrintArea(`A1:F${last}`);
     ws.pageLayout.orientation = 'Portrait'; ws.pageLayout.paperSize = 'A4'; ws.pageLayout.centerHorizontally = true;
-    ws.pageLayout.leftMargin = 40; ws.pageLayout.rightMargin = 40; ws.pageLayout.topMargin = 40; ws.pageLayout.bottomMargin = 40;
+    ws.pageLayout.leftMargin = le; ws.pageLayout.rightMargin = le; ws.pageLayout.topMargin = le; ws.pageLayout.bottomMargin = le;
     ws.activate();
     await ctx.sync();
   });
@@ -399,7 +442,7 @@ function parseA1A(a) {
   const c1 = ci(m[1]), r1 = +m[2], c2 = m[3] ? ci(m[3]) : c1, r2 = m[4] ? +m[4] : r1; return { w: c2 - c1 + 1, h: r2 - r1 + 1 };
 }
 
-const IN_GIAI = { qr: 'Ảnh mã QR để quét', ma_vach: 'Ảnh mã vạch Code128 để quét', in_lai: 'Chữ "IN LẠI (lần …)" khi phiếu được in từ lần 2; lần đầu để trống' };
+const IN_GIAI = { ds_ung_vien: 'Chữ ", danh sách ứng viên" khi kỳ này có bầu cử', bau_cu: 'Chữ ", bầu cử" khi kỳ này có bầu cử', dong_nhan_uq: 'Dòng ☐ người của HĐQT nhận ủy quyền', qr: 'Ảnh mã QR để quét', ma_vach: 'Ảnh mã vạch Code128 để quét', in_lai: 'Chữ "IN LẠI (lần …)" khi phiếu được in từ lần 2; lần đầu để trống' };
 // ---------- màn hình ----------
 page('inan', {
   title: 'In thư mời & phiếu',
@@ -414,6 +457,7 @@ page('inan', {
         <div class="row inrg" id="inDirRow" style="margin:8px 0 0"><label class="small"><input type="checkbox" id="inDir" style="width:16px;height:16px;min-height:0;padding:0;vertical-align:middle"> <b>In thẳng ra máy in</b></label><span class="small">Số bản</span><input id="inCp" type="number" min="1" max="20" value="1"></div>
         <div class="small muted" id="inHint" style="margin-top:4px"></div>
       </div>
+      <details class="card" id="inTm" hidden><summary><b>Thông tin in trên thư mời</b> <span id="inTmS"></span></summary><div id="inTmB"></div></details>
       <input id="inQ" class="search" placeholder="Tìm: STT / họ tên (không dấu) / mã" autocomplete="off">
       <div class="seg" id="inF" style="margin-bottom:6px"></div>
       <div class="row inrg"><span class="small">Chọn STT từ</span><input id="inA" type="number" min="1"><span class="small">đến</span><input id="inB" type="number" min="1">
@@ -453,8 +497,30 @@ page('inan', {
       const [d, sh, ia] = await Promise.all([inData(L.id), inSheets(), iaRead()]);
       this.d = d; this.sheets = sh; this.ia = ia;
     } catch (e) { this.d = { C: {}, lists: {}, recs: [] }; this.sheets = []; this.ia = new Map(); fail(e); }
-    this.renderTpl(); this.renderList();
+    this.renderTm(); this.renderTpl(); this.renderList();
     if ($('inMgr').open) this.renderMgr();
+  },
+  renderTm() {
+    const la = this.L().id === 'thumoi', b = $('inTm'); b.hidden = !la; if (!la) return;
+    const o = tmDoc(), d5 = this.d.d5, thieu = tmThieu(d5), nd = tmDong(o.noi_dung_hop);
+    $('inTmS').innerHTML = thieu.length ? `<span class="chip warn">còn ${thieu.length} mục cần nhập hoặc xác nhận</span>` : '<span class="chip ok">đủ</span>';
+    if (thieu.length) b.open = true;
+    $('inTmB').innerHTML = (tmCu(d5) ? '<div class="banner warn small">Ngày họp đã đổi so với lần nhập trước. Kiểm tra lại giờ, ngày chốt danh sách, hạn xác nhận, nội dung họp rồi bấm Lưu.</div>' : '')
+      + '<div class="small muted">Tên công ty, ngày họp, địa điểm lấy từ Thiết lập đại hội. Các mục dưới đây nhập một lần, lưu trong file.</div>'
+      + TM_O.map(([k, ten, goi, bb]) => `<div class="field"><label>${esc(ten)}${bb ? ' *' : ''}</label>${k === 'noi_dung_hop' ? `<textarea rows="6" data-tm="${k}">${esc(o[k] || '')}</textarea>${nd > 6 ? `<span class="hint" style="color:var(--errfg)">Đang dài khoảng ${nd} dòng khi in. Nên rút còn 6 dòng để vừa 1 trang.</span>` : ''}` : `<input data-tm="${k}" value="${esc(o[k] || '')}">${goi ? `<span class="hint">${esc(goi)}</span>` : ''}`}</div>`).join('')
+      + '<button class="btn blue" id="inTmL">Lưu thông tin thư mời</button>';
+    $('inTmL').onclick = () => busy($('inTmL'), 'Đang lưu…', () => this.saveTm());
+  },
+  async saveTm() {
+    if (!requireUser() || !requireUnlocked()) return;
+    const cu = tmDoc(), moi = { ngay: num(this.d.d5) }; $('inTmB').querySelectorAll('[data-tm]').forEach(i => moi[i.dataset.tm] = i.value.replace(/\r/g, '').trim());
+    try {
+      await sset({ dhd_thumoi: moi });
+      const doi = nkDoi(TM_O.map(([k, ten]) => [ten, cu[k] || '', moi[k] || '']));
+      if (doi) await logNK('Thông tin thư mời', 'Sửa thông tin in trên thư mời. ' + doi);
+      const thieu = tmThieu(this.d.d5); if (!thieu.length) $('inTm').open = false; await this.load();
+      msg(thieu.length ? `Đã lưu. Còn thiếu: ${thieu.join(', ')}.` : 'Đã lưu thông tin thư mời. Nhớ Lưu (Ctrl+S).', thieu.length ? 'warn' : 'ok');
+    } catch (e) { fail(e); }
   },
   tpls() { return inTpls(this.L(), this.sheets); },
   tpl() { const A = this.tpls(); return A.find(t => t.id === $('inTpl').value) || A[0]; },
@@ -516,6 +582,8 @@ page('inan', {
     if (t.missing) return msg(`Không thấy sheet mẫu "${t.sheet}" trong file.`, 'err');
     if (L.id !== 'thumoi' && L.id !== 'bq' && !this.d.lists.so_uv) msg(`Chưa có ứng viên ${L.id === 'hdqt' ? 'HĐQT' : 'BKS'} ở 03_UNG_VIEN – phiếu sẽ để trống danh sách ứng viên.`, 'warn');
     const thang = t.kind === 'excel' && $('inDir').checked, cp = Math.min(20, Math.max(1, Math.floor(num($('inCp').value)) || 1));
+    const thieu = L.id === 'thumoi' ? tmThieu(this.d.d5) : [];
+    if (thieu.length && btn && !this.boQua) { this.boQua = true; setTimeout(() => this.boQua = false, 15000); $('inTm').open = true; return msg(`Thư mời còn thiếu: ${thieu.join(', ')}. Nhập ở "Thông tin in trên thư mời", hoặc bấm in lần nữa để in với chỗ trống điền tay.`, 'warn'); }
     const lai = recs.filter(x => this.daIn(x)).length, dong = thang && recs.length * cp > 10;
     if ((lai || dong) && btn && !confirm2(btn, lai ? (recs.length === 1 ? 'Bấm lại: IN LẠI' : `${lai} phiếu đã in – bấm lại để IN LẠI${dong ? ` (${recs.length * cp} tờ)` : ''}`) : `Bấm lại để in ${recs.length * cp} tờ`)) return;
     await busy(btn, recs.length > 1 ? `Đang tạo ${recs.length} phiếu…` : 'Đang tạo…', () => inXep(async () => {

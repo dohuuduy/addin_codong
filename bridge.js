@@ -5,7 +5,7 @@
 const WIN = new URLSearchParams(location.search).get('mode') === 'win';
 const BR = { dlg: null, seq: 0, wait: {}, chunks: {}, settings: {}, url: '', sess: {} };
 const BR_CHUNK = 30000;
-const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_phan', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'dhd_ptpl', 'Office.AutoShowTaskpaneWithDocument'];
+const BR_KEYS = ['dhd_ky', 'dhd_khoa', 'dhd_phan', 'dhd_luutru', 'dhd_banluu', 'dhd_tpl', 'dhd_ptpl', 'dhd_thumoi', 'Office.AutoShowTaskpaneWithDocument'];
 
 // Kiểm tra bộ API. Trong cửa sổ lớn, Office luôn trả lời "không có ExcelApi" dù Excel có đủ → hỏi taskpane (BR.api)
 const BR_API = ['1.6', '1.9', '1.13', '1.14'];

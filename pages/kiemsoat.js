@@ -10,8 +10,8 @@ const KS_ON = {
   a: `${KS_B15}<>"${BAU_OPTS[3]}"`                                         // có bầu cử
 };
 const KS_STT = { h: [5, 7, 11, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26], b: [6, 8, 12, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37], a: [9, 10, 13, 14] };
-// mục 40: có cột kết quả âm (H, J, L, N – khi dùng "phần còn lại"; P – khi nhập đủ)
-const ksE40 = () => { const T = `'${SH.TTR}'!`, c = x => `(${T}$${x}$6:$${x}$35<0)`; return `=SUMPRODUCT((${T}$B$6:$B$35<>"")*((${['H', 'J', 'L', 'N', 'P'].map(c).join('+')})>0))`; };
+// mục 40: có cột kết quả âm (H, J, L, N – khi dùng "phần còn lại"; P – khi nhập đủ; V – không nộp tính là Đồng ý)
+const ksE40 = () => { const T = `'${SH.TTR}'!`, c = x => `(${T}$${x}$6:$${x}$35<0)`; return `=SUMPRODUCT((${T}$B$6:$B$35<>"")*((${['H', 'J', 'L', 'N', 'P', 'V'].map(c).join('+')})>0))`; };
 const KS_G40 = `="15_TO_TRINH có số âm – kiểm tra phiếu ""Không tính"", CP nhập tay cột F, mẫu số đã chốt (cột T) và ""Phần còn lại"" (cột S)"`;
 function ksTTRows() {
   const T = `'${SH.TTR}'!`, NO = `COUNTIF(${T}$B$6:$B$35,"?*")=0`, NA = (x) => `=IF(${NO},"KHÔNG ÁP DỤNG",${x})`;
@@ -53,7 +53,7 @@ async function ksUpgrade() {
   // lỗi sẵn trong file mẫu: mục 33 ghi "Bằng phiếu…" nhưng công thức kiểm tra "Đã kết thúc nhập phiếu BKS" (01_THONG_TIN!B32)
   const r33 = s.stt[33], fix33 = r33 && String(d.v[r33 - 6][2]).startsWith('Bằng phiếu') && String(d.f[r33 - 6][4]).includes('B32');
   const chotOld = s.chot && (!F(s.chot).includes('$B$15') || (hasTT && !F(s.chot).includes(SH.TTR)));
-  const r40 = s.tt && s.stt[40], fix40 = r40 && !String(d.f[r40 - 6][4]).includes('$H$6');   // v1.13: mục 40 xét cả cột H, J, L, N
+  const r40 = s.tt && s.stt[40], fix40 = r40 && !String(d.f[r40 - 6][4]).includes('$V$6');   // v1.13: mục 40 xét cả cột H, J, L, N; v1.35: thêm cột V
   if (!needTT && !wrapRows.length && !fix33 && !chotOld && !fix40) return false;
 
   await Excel.run(async ctx => {
@@ -94,7 +94,7 @@ async function ksUpgrade() {
       if (opt) { ws.protection.protect(opt); await ctx.sync(); }   // luôn bảo vệ lại
     }
   });
-  const parts = [wrapRows.length && `${wrapRows.length} mục HĐQT/BKS tự "KHÔNG ÁP DỤNG" theo B15`, needTT && 'thêm phần IV. Biểu quyết tờ trình (5 kiểm tra)', fix33 && 'sửa nhãn mục 33', fix40 && 'mục 40 xét cả "phần còn lại"', chotOld && 'cập nhật điều kiện chốt'].filter(Boolean);
+  const parts = [wrapRows.length && `${wrapRows.length} mục HĐQT/BKS tự "KHÔNG ÁP DỤNG" theo B15`, needTT && 'thêm phần IV. Biểu quyết tờ trình (5 kiểm tra)', fix33 && 'sửa nhãn mục 33', fix40 && 'mục 40 xét cả "phần còn lại" và CP không nộp phiếu', chotOld && 'cập nhật điều kiện chốt'].filter(Boolean);
   await logNK(SH.KS, 'Nâng cấp 13_KIEM_SOAT: ' + parts.join('; '), 'Cập nhật add-in v' + APP_VER);
   return parts;
 }

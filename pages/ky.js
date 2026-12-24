@@ -5,7 +5,7 @@
 const KY_QT = {
   dl: [SH.DL, 'A5:E50'], bau: [SH.TT, 'B15'], ny: [SH.TT, 'B19:B20'], phieu: [SH.TT, 'B22:B29'], trung: [SH.TT, 'B50:B56']
 };
-const KY_QT_TT = { tt: [SH.TTR, 'L3:L4'], tl: [SH.TTR, 'C6:E35'], cl: [SH.TTR, 'S6:S35'] };
+const KY_QT_TT = { tt: [SH.TTR, 'L3:L4'], ct: [SH.TTR, 'R3'], tl: [SH.TTR, 'C6:E35'], cl: [SH.TTR, 'S6:S35'] };
 
 page('ky', {
   title: 'Kỳ đại hội',
@@ -50,7 +50,7 @@ page('ky', {
         <small>${x.trangThai === 'CHUA_CHOT' ? 'Lưu' : 'Chốt'} ${esc(fmtDT(x.chotLuc))} · ${esc(x.chotBoi || '')} · file: ${esc(x.file || '?')}</small>
         ${t.trungCuHDQT && t.trungCuHDQT.length ? `<br><small><b>HĐQT:</b> ${esc(t.trungCuHDQT.join(', '))}</small>` : ''}
         ${t.trungCuBKS && t.trungCuBKS.length ? `<br><small><b>BKS:</b> ${esc(t.trungCuBKS.join(', '))}</small>` : ''}
-        ${t.toTrinh && t.toTrinh.length ? `<br><small><b>Tờ trình:</b> ${t.toTrinh.map(x => `số ${esc(x.so)} ${esc(fmtP(x.dy))} – ${esc(x.kq)}`).join('; ')}</small>` : ''}</div>`;
+        ${t.toTrinh && t.toTrinh.length ? `<br><small><b>Tờ trình${t.cachTinh ? ` (${esc(t.cachTinh)})` : ''}:</b> ${t.toTrinh.map(x => `số ${esc(x.so)} ${esc(fmtP(x.dy))} – ${esc(x.kq)}`).join('; ')}</small>` : ''}</div>`;
     }).join('') : '<div class="small muted">Chưa có kỳ nào được chốt.</div>';
   },
 
@@ -91,7 +91,7 @@ page('ky', {
         <b class="small">Luôn giữ – quy tắc và mẫu</b>
         <ul class="small" style="margin:4px 0 8px;padding-left:18px">
           <li>Tỷ lệ tiến hành đại hội lần 1, 2, 3 và tỷ lệ thông qua theo Điều lệ (00_DIEU_LE)</li>
-          <li>Loại nghị quyết, tỷ lệ thông qua, cách so sánh ( &gt; / ≥ ), cách tính phiếu trống và phần còn lại của tờ trình</li>
+          <li>Loại nghị quyết, tỷ lệ thông qua, cách so sánh ( &gt; / ≥ ), cách tính tỷ lệ, cách tính phiếu trống và phần còn lại của tờ trình</li>
           <li>Tiêu chí phiếu bầu, ngưỡng trúng cử, cách bầu lại, cách chia đều phiếu</li>
           <li>Tên công ty, số cổ phiếu, cổ phiếu quỹ, địa điểm, nhiệm kỳ, số ghế (nếu có bầu) – xem lại ở Thiết lập</li>
           <li>Mọi công thức, mẫu Word / Excel, và kết quả các kỳ trước (17_LUU_TRU_KY)</li>
