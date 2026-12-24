@@ -3,6 +3,8 @@ const BQ_OPTS = [[1, 'Đồng ý', 'ok'], [2, 'Không đồng ý', 'err'], [3, '
 const YK = { '1': ['y1', '✓', 'Đồng ý'], '2': ['y2', '✗', 'Không đồng ý'], '3': ['y3', '○', 'Không ý kiến'], X: ['yx', '⚠', 'Không hợp lệ'], '-': ['yo', '⊘', 'Không tính (lợi ích liên quan)'], _: ['ye', '·', 'Để trống'], '?': ['yx', '?', 'Giá trị lạ'] };
 const bqNo = v => { if (isNum(v)) return Math.round(v); const m = String(v || '').match(/\d+/); return m ? Number(m[0]) : null; };
 const bqVal = v => v === '' || v == null ? undefined : String(v).toUpperCase() === 'X' ? 'X' : String(v).trim() === '-' ? '-' : +v;
+// ý kiến trước → sau của một phiếu, cho nhật ký; cu, moi = 30 ô ý kiến
+const bqDoi = (cu, moi) => { const t = v => (YK[String(v == null ? '' : v).trim().toUpperCase() || '_'] || [0, 0, String(v)])[2]; return moi.map((v, i) => t(cu[i]) === t(v) ? '' : `TT${i + 1} ${t(cu[i])} → ${t(v)}`).filter(Boolean).join(', '); };
 
 page('kpbq', {
   title: 'Kiểm phiếu biểu quyết',
@@ -116,7 +118,8 @@ page('kpbq', {
     try {
       msg(`Đang ghi ${L.length} phiếu…`, 'info');
       await write(list);
-      await logNK('16_KP_TO_TRINH', `Ghi hàng loạt "${label}" ${tn ? 'tờ trình số ' + tn : 'tất cả tờ trình'} cho ${L.length} phiếu (${nNew} phiếu mới)`, L.map(x => 'BQ-' + pad4(x.n)).join(', ').slice(0, 250));
+      const doi = L.map((x, i) => x.ex ? [x.n, bqDoi(x.ex.v.slice(5, 5 + TT_MAX), list[i * 3 + 1][2][0])] : null).filter(x => x && x[1]);      // phiếu cũ bị ghi đè: ghi rõ ý kiến trước → sau
+      await logNK('16_KP_TO_TRINH', `Ghi hàng loạt "${label}" ${tn ? 'tờ trình số ' + tn : 'tất cả tờ trình'} cho ${L.length} phiếu: BQ ${ltGomSo(L.map(x => x.n).sort((a, b) => a - b))} (${nNew} phiếu mới)${doi.length ? `. ${doi.length} phiếu đổi ý kiến; ` + doi.map(x => `BQ-${pad4(x[0])}: ${x[1]}`).join('; ') : ''}`);
       this.sel.clear(); await this.load(true);
       const err = this.rows.filter(x => L.some(y => y.n === x.n) && /^LỖI/.test(x.v[38])).length;
       msg(`Đã ghi "${label}" cho ${L.length} phiếu${err ? ` – ${err} phiếu đang LỖI (thiếu ý kiến tờ trình khác?) – lọc "Phiếu lỗi" để xem` : ''}.`, err ? 'warn' : 'ok');
@@ -175,12 +178,13 @@ page('kpbq', {
     }
     const vals = []; for (let n = 1; n <= TT_MAX; n++) vals.push(c.sel[n] === undefined ? '' : c.sel[n]);
     try {
+      const cu = c.ex ? (await read({ v: [SH.KBQ, `F${row}:AL${row}`] })).v[0] : null, note = $('bqNote').value;
       await write([
         [SH.KBQ, `B${row}`, [['BQ-' + pad4(c.n)]]],
         [SH.KBQ, `F${row}:${TT_LAST_COL}${row}`, [vals]],
         [SH.KBQ, `AJ${row}:AL${row}`, [[S.user, nowSerial(), $('bqNote').value]]]
       ]);
-      if (c.ex) await logNK(`16_KP_TO_TRINH!B${row}`, `Sửa phiếu biểu quyết BQ-${pad4(c.n)}`);
+      if (c.ex) await logNK(`16_KP_TO_TRINH!B${row}`, `Sửa phiếu biểu quyết BQ-${pad4(c.n)}: ${[bqDoi(cu.slice(0, TT_MAX), vals), nkDoi([['Ghi chú', cu[32], note]])].filter(Boolean).join('; ') || 'không đổi nội dung'}`);
       const chk = (await read({ a: [SH.KBQ, `AM${row}`] })).a[0][0];
       msg(`Đã lưu BQ-${pad4(c.n)} (dòng ${row}): ${chk}`, /^LỖI/.test(chk) ? 'err' : 'ok');
       this.cur = null; $('bqCur').innerHTML = ''; $('bqNo').value = '';
@@ -193,8 +197,9 @@ page('kpbq', {
     if (!confirm2($('bqDel'), 'Bấm lại để xóa phiếu')) return;
     const row = c.ex.row, blank = []; for (let n = 1; n <= TT_MAX; n++) blank.push('');
     try {
+      const cu = (await read({ v: [SH.KBQ, `F${row}:AL${row}`] })).v[0];
       await write([[SH.KBQ, `B${row}`, [['']]], [SH.KBQ, `F${row}:${TT_LAST_COL}${row}`, [blank]], [SH.KBQ, `AJ${row}:AL${row}`, [['', '', '']]]]);
-      await logNK(`16_KP_TO_TRINH!B${row}`, `Xóa phiếu biểu quyết BQ-${pad4(c.n)}`);
+      await logNK(`16_KP_TO_TRINH!B${row}`, `Xóa phiếu biểu quyết BQ-${pad4(c.n)}. ${[bqDoi(cu.slice(0, TT_MAX), blank), nkDoi([['Ghi chú', cu[32], '']])].filter(Boolean).join('; ')}`);
       this.cur = null; $('bqCur').innerHTML = ''; msg('Đã xóa phiếu.', 'ok'); await this.load(true);
     } catch (e) { fail(e); }
   }

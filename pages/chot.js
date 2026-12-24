@@ -39,7 +39,7 @@ page('chot', {
     await this.load();
   },
   async load(quiet) {
-    if (!quiet) await nkXa();                      // các ô vừa sửa trên sheet còn đang gom → ghi luôn để thấy ngay
+    const nt = quiet ? null : await nkTinhTrang().catch(() => null);      // các ô vừa sửa trên sheet còn đang gom → ghi luôn để thấy ngay
     const nkN = await nkCuoi(), r = await read({
       tt: [SH.TT, 'B44:B47'], qh: [SH.KQH, 'Q6:Q37'], jh: [SH.KQH, 'J6:J25'], qb: [SH.KQB, 'Q6:Q37'], jb: [SH.KQB, 'J6:J25'],
       ks: [SH.KS, 'A3:F3'], nk: [SH.NK, `A5:H${nkN}`]
@@ -99,8 +99,9 @@ page('chot', {
       ? `Sheet lưu trữ đang có ${(LTI() && LTI().ky || []).length || 'các'} kỳ. Đây là mật khẩu đặt ở lần chốt đầu tiên; nếu lần đó bỏ trống thì nó chính là mật khẩu khóa đã gõ khi ấy.`
       : 'Mật khẩu này dùng cho sheet lưu trữ qua <b>mọi kỳ sau</b> – ghi lại cẩn thận.';
     if (kh && kh.on) $('chSt').innerHTML += `<div class="banner err small">🔒 Dữ liệu đang KHÓA bằng mật khẩu${kh.boi ? ' – ' + esc(kh.boi) : ''}${kh.luc ? ' · ' + esc(fmtDT(kh.luc)) : ''}</div>`;
-    const L = r.nk.map((v, i) => ({ row: 5 + i, v })).filter(x => x.v[1] !== '');
-    $('nkLoi').innerHTML = NKS.loi && !(kh && kh.on) ? `<div class="banner warn small">Lần ghi nhật ký gần nhất chưa được: ${esc(NKS.loi)}</div>` : '';
+    const L = r.nk.map((v, i) => ({ row: 5 + i, v })).filter(x => x.v.slice(1).some(o => o !== ''));
+    if (nt) $('nkLoi').innerHTML = (nt.cho && kh && kh.on ? `<div class="banner warn small">Còn ${nt.cho} mục chưa vào nhật ký vì kỳ đã khóa. Mở chốt thì add-in ghi nốt; đóng file trước đó thì mất.</div>` : nt.loi && !(kh && kh.on) ? `<div class="banner warn small">Còn ${nt.cho} mục chưa ghi được vào nhật ký, add-in đang tự ghi lại. Đừng đóng file. Lý do: ${esc(nt.loi)}</div>` : '') +
+      (nt.bat ? '' : '<div class="banner warn small">Excel trên máy này không cho theo dõi việc sửa thẳng trên sheet. Nhật ký chỉ ghi những gì làm trong add-in.</div>');
     $('nkList').innerHTML = `<div class="small muted">${L.length} dòng${L.length > 100 ? ', đang hiện 100 dòng mới nhất (xem đủ ở sheet 14_NHAT_KY)' : ''}</div>` + L.slice(-100).reverse().map(x =>
       `<div class="item"><b>${esc(fmtDT(x.v[1]))}</b> · ${esc(x.v[2])} · <i>${esc(x.v[3])}</i><small>${esc(x.v[4])}${x.v[5] ? ' – ' + esc(x.v[5]) : ''}${x.v[6] ? ' · file: ' + esc(x.v[6]) : ''}${x.v[7] ? ' · ' + esc(x.v[7]) : ''}</small></div>`).join('');
   },
@@ -207,6 +208,7 @@ page('chot', {
     try {
       this.buoc(b);
       const cu = KHOA(); await sset(Object.assign({ dhd_dangchot: Date.now() }, cu && !cu.on && !cu.dang ? { dhd_khoa: null } : {}));   // bản đồ cũ còn lại sau lần mở chốt bằng bản trước: bỏ, kẻo bị hiểu là khóa dở
+      await nkTinhTrang(false, 20).catch(e => console.warn('nkTinhTrang', e));      // ghi nốt và chừa sẵn chỗ: bảng nhật ký dài thêm SAU khi dò thì các dòng mới không bị khóa
       const q = await quetKhoa(), t = nowSerial();   // dò trước khi ghi bất cứ gì: hỏng ở đây thì file chưa đổi
       this.buoc(b = 1);
       // ghi lưu trữ trước – nếu sai mật khẩu lưu trữ thì dừng, chưa chốt gì
@@ -215,6 +217,8 @@ page('chot', {
       this.buoc(b = 2); daGhi = true;
       await write([[SH.TT, 'B44:B47', [['Đã lưu'], ['ĐÃ CHỐT'], [S.user], [t]]]]);
       await logNK('01_THONG_TIN!B45', `CHỐT KẾT QUẢ – kỳ ${ma} phiên bản v${ver} (khóa mật khẩu)`, '', bsName);
+      let nk = null;                                 // khóa xong là nhật ký không nhận nữa → dòng CHỐT phải vào sheet trước khi khóa
+      for (let i = 0; i < 4; i++) { nk = await nkTinhTrang().catch(() => null); if (nk && !nk.cho) break; await new Promise(r => setTimeout(r, 700)); }
       const old = KY() || {};
       await sset({ dhd_ky: { ma, ten, trangThai: 'DA_CHOT', chotLuc: t, chotBoi: S.user, url: docUrl(), file: fileName(docUrl()), tomTat: await tomTatKy(), lichSu: old.lichSu || [], taoLuc: old.taoLuc || '', phienBan: ver, banSao: old.banSao || [] } });
       this.buoc(b = 3); await hardLock(pw, q); daGhi = false; await sset({ dhd_dangchot: null }).catch(() => { }); this.buoc(b = 4);
@@ -224,7 +228,7 @@ page('chot', {
       try { const bs = await taiBanSao(bsName, { phienBan: ver }); bsMsg = `Đã tải bản sao <b>${bs.ten}</b> về thư mục Downloads.`; }
       catch (e) { console.warn(e); bsMsg = `<b>Chưa tạo được bản sao tự động</b> – hãy dùng File → Save a Copy, đặt tên ${bsName}.`; }
       if ($('chBuoc')) $('chBuoc').innerHTML = ''; await refresh(false);
-      msg(`Đã CHỐT và KHÓA dữ liệu kỳ ${ma} – phiên bản v${ver}. Đã lưu ${lt.n} dòng vào 17_LUU_TRU_KY${lt.moi ? ` (sheet mới tạo – mật khẩu lưu trữ ${ltPw === pw ? 'trùng mật khẩu khóa kỳ' : 'là mật khẩu vừa đặt'})` : ''}.\n${bsMsg.replace(/<\/?b>/g, '')}\nBấm Lưu (Ctrl+S) để ghi vào file đang mở. Khi nào muốn dọn file cho kỳ sau thì vào Kỳ đại hội.`, 'ok');
+      msg(`Đã CHỐT và KHÓA dữ liệu kỳ ${ma} – phiên bản v${ver}. Đã lưu ${lt.n} dòng vào 17_LUU_TRU_KY${lt.moi ? ` (sheet mới tạo – mật khẩu lưu trữ ${ltPw === pw ? 'trùng mật khẩu khóa kỳ' : 'là mật khẩu vừa đặt'})` : ''}.\n${bsMsg.replace(/<\/?b>/g, '')}\nBấm Lưu (Ctrl+S) để ghi vào file đang mở. Khi nào muốn dọn file cho kỳ sau thì vào Kỳ đại hội.${!nk || nk.cho ? '\nLƯU Ý: Excel không nhận nhật ký lúc chốt nên 14_NHAT_KY thiếu dòng cuối. Số liệu đã chốt không bị ảnh hưởng. Muốn đủ nhật ký thì mở chốt rồi chốt lại, trước khi đóng file.' : ''}`, !nk || nk.cho ? 'warn' : 'ok');
     } catch (e) {
       await sset({ dhd_dangchot: null }).catch(() => { });
       if (daGhi && !khoaDo()) {                    // đã ghi ĐÃ CHỐT nhưng khóa không thành → trả về CHƯA CHỐT. Còn khóa dở thì để Phục hồi làm
@@ -258,7 +262,7 @@ page('chot', {
     if (!requireUser()) return;
     if (KHOA() && KHOA().on) return msg('Dữ liệu kỳ đã khóa – không ghi thêm nhật ký được. Mở chốt nếu thật sự cần.', 'err');
     const t = $('nkE').value.trim(); if (!t) return msg('Nhập nội dung ghi chú.', 'err');
-    const loi = await logNK('Ghi chú', 'Ghi chú: ' + t); if (loi) return msg('Chưa ghi được: ' + loi, 'err');
+    const loi = await logNK('Ghi chú', 'Ghi chú: ' + t); if (loi) { $('nkE').value = ''; return msg('Excel đang bận, ghi chú sẽ tự ghi vào nhật ký sau ít giây.', 'warn'); }
     $('nkE').value = ''; await this.load(true).catch(fail); msg('Đã ghi chú vào nhật ký.', 'ok');
   }
 });

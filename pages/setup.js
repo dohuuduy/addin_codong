@@ -136,7 +136,7 @@ page('setup', {
     if (quiet && this.dirty()) return; // đang sửa thì không ghi đè
     const r = await read({ a: [SH.TT, 'A1:C66'], kp: [SH.KPH, `B6:B${R(SH.KPH)}`], kb: [SH.KPB, `B6:B${R(SH.KPB)}`] });
     this.vals = {}; this.nhan = {}; this.nPhieu = r.kp.filter(x => x[0] !== '').length + r.kb.filter(x => x[0] !== '').length;
-    let html = this.nPhieu ? `<div class="banner warn">Đã nhập ${this.nPhieu} phiếu bầu. Đổi số thành viên cần bầu (B9/B10) hoặc tiêu chí phiếu sẽ làm thay đổi kết quả các phiếu đã nhập.</div>` : '';
+    let html = this.nPhieu ? `<div class="banner warn" id="stPhieu">Đã nhập ${this.nPhieu} phiếu bầu. Đổi số thành viên cần bầu (B9/B10) hoặc tiêu chí phiếu sẽ làm thay đổi kết quả các phiếu đã nhập.</div>` : '';
     const kyOk = String(r.a[57][0]).startsWith('THÀNH PHẦN KÝ BỔ SUNG');
     for (const [g, fs, lv] of SETUP_GROUPS) {
       if (lv === 'sub') html += `</div><div class="stsub"><h4>${esc(g)}</h4>`;
@@ -164,6 +164,7 @@ page('setup', {
   },
   // kỳ không bầu cử: bỏ hẳn các ô, nhóm về bầu cử khỏi màn Thiết lập (đổi lựa chọn thì hiện lại ngay)
   anBau(b) {
+    if ($('stPhieu')) $('stPhieu').hidden = b === 'none';
     $('stForm').querySelectorAll('.field[data-f]').forEach(d => { const c = BAU_O(+d.dataset.f); d.hidden = !!c && (c === 'co' ? b === 'none' : !(b === 'both' || b === c)); });
     $('stForm').querySelectorAll('h3').forEach(h => { const L = [...(h.nextElementSibling || h).querySelectorAll('.field[data-f]')]; h.hidden = L.length > 0 && L.every(d => d.hidden); });
   },

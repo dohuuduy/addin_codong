@@ -198,7 +198,7 @@ function phanCua(s, a) {
 const phanMan = id => Object.keys(PHAN).find(p => PHAN[p].man.includes(id) && phanChot(p)) || null;
 // Ghi hoặc bỏ MỘT phần. Luôn chạy ở khung bên (nơi giữ settings thật) nên hai cửa sổ chốt cùng lúc không ghi đè lên nhau
 async function datPhan(p, x) {
-  if (WIN) { await brCall({ op: 'fn', name: 'datPhan', args: [p, x], user: S.user }); return brKhoa(); }
+  if (WIN) { await brCall({ op: 'fn', name: 'datPhan', args: [p, x] }); return brKhoa(); }
   if (x && !x.on && (PHANS()[p] || dangChotKy() || (KHOA() && (KHOA().on || KHOA().dang)))) throw new Error('Cửa sổ khác đang chốt phần này hoặc chốt cả kỳ – chờ xong rồi xem lại.');
   const o = Object.assign({}, PHANS()); if (x) o[p] = x; else delete o[p];
   return sset({ dhd_phan: Object.keys(o).length ? o : null });
@@ -302,15 +302,15 @@ const MIME_X = { '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12', '.xl
 
 /* Tải bản sao file về máy (thư mục Downloads). Bản sao mang dấu "bản lưu" trong settings
    để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó. */
-async function taiBanSao(name, info) {
-  if (WIN) { const n = await brCall({ op: 'fn', name: 'taiBanSao', args: [name, info], user: S.user }); await brPull(); return n; }
+async function taiBanSao(name, info, ai) {
+  if (WIN) { const n = await brCall({ op: 'fn', name: 'taiBanSao', args: [name, info, S.user] }); await brPull(); return n; }
   const k = KY() || {};
   await sset({ dhd_banluu: Object.assign({ ten: name, luc: nowSerial(), ky: k.ma || '', goc: fileName(docUrl()) }, info || {}) });
   let bytes;
   try { bytes = await getFileBytes(); } finally { await sset({ dhd_banluu: null }); }
   const dt = await duoiThat(bytes) || (/\.xls\w$/i.exec(name) || ['.xlsx'])[0]; name = name.replace(/\.xls\w$/i, '') + dt;
   saveBlob(new Blob([bytes], { type: MIME_X[dt] }), name);
-  const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: S.user || '', size: bytes.length }]).slice(-50);
+  const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: ai || S.user || '', size: bytes.length }]).slice(-50);
   await sset({ dhd_ky: Object.assign({}, KY() || {}, { banSao: ds }) });
   return { n: bytes.length, ten: name, macro: dt !== '.xlsx' };
 }

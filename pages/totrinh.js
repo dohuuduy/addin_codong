@@ -137,8 +137,10 @@ page('totrinh', {
     if (!requireUser() || !requireUnlocked()) return;
     const a = $('ttOptChot').value, b = $('ttOptTrong').value;
     try {
+      const cu = (await read({ v: [SH.TTR, 'L3:L4'] })).v;
       await write([[SH.TTR, 'L3:L4', [[a], [b]]]]);
-      await logNK('15_TO_TRINH!L3:L4', `Cách tính tờ trình: chốt mẫu số = ${a}; phiếu để trống = ${b}`);
+      const doi = nkDoi([['chốt mẫu số', cu[0][0], a], ['phiếu để trống', cu[1][0], b]]);
+      if (doi) await logNK('15_TO_TRINH!L3:L4', `Cách tính tờ trình. ${doi}`);
       msg('Đã lưu cách tính.', 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
@@ -149,8 +151,9 @@ page('totrinh', {
     const b11 = num(this.r.b11[0][0]), t = nowSerial();
     if (!(b11 > 0)) return msg('Chưa có CP dự họp (01_THONG_TIN!B11) – check-in trước khi chốt.', 'err');
     try {
+      const cu = (await read({ v: [SH.TTR, 'T6:T35'] })).v, doi = nkDoi(ns.map(n => ['số ' + n, cu[n - 1][0], b11]));
       await write(ns.map(n => [SH.TTR, `T${5 + n}:U${5 + n}`, [[b11, t]]]));
-      await logNK('15_TO_TRINH!T:U', `Chốt mẫu số ${fmtN(b11, 0)} CP cho tờ trình số ${ns.join(', ')}`);
+      await logNK('15_TO_TRINH!T:U', `Chốt mẫu số ${fmtN(b11, 0)} CP cho tờ trình số ${ns.join(', ')}${doi ? '. ' + doi : ''}`);
       msg(`Đã chốt mẫu số ${fmtN(b11, 0)} CP cho tờ trình số ${ns.join(', ')}. Nhớ Lưu (Ctrl+S).`, 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
@@ -158,8 +161,9 @@ page('totrinh', {
     if (!requireUser() || !requireUnlocked()) return;
     if (!confirm2($('ttUnchot'), 'Bấm lại để bỏ chốt')) return;
     try {
+      const cu = (await read({ v: [SH.TTR, `T${5 + n}:U${5 + n}`] })).v[0];
       await write([[SH.TTR, `T${5 + n}:U${5 + n}`, [['', '']]]]);
-      await logNK(`15_TO_TRINH!T${5 + n}`, `Bỏ chốt mẫu số tờ trình số ${n}`);
+      await logNK(`15_TO_TRINH!T${5 + n}`, `Bỏ chốt mẫu số tờ trình số ${n} (đang chốt ${fmtN(cu[0], 0)} CP lúc ${fmtDT(cu[1])})`);
       msg('Đã bỏ chốt – mẫu số theo CP dự họp hiện tại.', 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
@@ -167,11 +171,15 @@ page('totrinh', {
     if (!requireUser() || !requireUnlocked()) return;
     if (!ns.length) return msg('Chưa có tờ trình.', 'info');
     try {
+      const cu = (await read({ v: [SH.TTR, 'S6:S35'] })).v, doi = nkDoi(ns.map(n => ['số ' + n, cu[n - 1][0], val]));
       await write(ns.map(n => [SH.TTR, `S${5 + n}`, [[val]]]));
-      await logNK('15_TO_TRINH!S', `Phần còn lại tính là "${val || 'không dùng'}" cho tờ trình số ${ns.join(', ')}`);
+      if (doi) await logNK('15_TO_TRINH!S', `"Phần còn lại tính là" của tờ trình ${doi}`);
       msg(val ? `Tất cả tờ trình: phần còn lại tính là ${val}.` : 'Đã bỏ chọn – nhập đủ mọi phiếu.', 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
+  // các ô nhập của một tờ trình trước → sau; a, b = [nội dung, loại, tỷ lệ, so sánh, CP trừ thêm, phần còn lại]
+  doiTT: (a, b) => nkDoi(['Nội dung', 'Loại', 'Tỷ lệ thông qua', 'So sánh', 'CP trừ thêm', 'Phần còn lại tính là'].map((t, i) => [t, a[i], b[i], i === 2 ? 'pct' : ''])),
+  async docTT(n) { const r = await read({ a: [SH.TTR, `B${5 + n}:F${5 + n}`], s: [SH.TTR, `S${5 + n}`] }); return [...r.a[0], r.s[0][0]]; },
   async save(n) {
     if (!requireUser() || !requireUnlocked()) return;
     const B = $('ttB').value.trim(), D = $('ttD').value, F = $('ttF').value;
@@ -180,8 +188,10 @@ page('totrinh', {
     if (F !== '' && !(Number.isInteger(+F) && +F >= 0)) return msg('CP không được biểu quyết phải là số nguyên ≥ 0.', 'err');
     const row = 5 + n;
     try {
-      await write([[SH.TTR, `B${row}:F${row}`, [[B, $('ttC').value, +D / 100, $('ttE').value, F === '' ? '' : +F]]], [SH.TTR, `S${row}`, [[$('ttS').value]]]]);
-      await logNK(`15_TO_TRINH!B${row}:F${row}`, `${this.list.find(t => t.n === n) ? 'Sửa' : 'Thêm'} tờ trình số ${n}: ${B.slice(0, 60)}`);
+      const moi = [B, $('ttC').value, +D / 100, $('ttE').value, F === '' ? '' : +F, $('ttS').value], cu = await this.docTT(n), doi = this.doiTT(cu, moi);
+      await write([[SH.TTR, `B${row}:F${row}`, [moi.slice(0, 5)]], [SH.TTR, `S${row}`, [[moi[5]]]]]);
+      if (cu[0] === '') await logNK(`15_TO_TRINH!B${row}:F${row}`, `Thêm tờ trình số ${n}: ${B}; ${moi[1]}, ${moi[3]} ${fmtP(moi[2])}${moi[4] !== '' ? `; trừ thêm ${fmtN(moi[4], 0)} CP` : ''}${moi[5] ? '; phần còn lại tính là ' + moi[5] : ''}`);
+      else if (doi) await logNK(`15_TO_TRINH!B${row}:F${row}`, `Sửa tờ trình số ${n}. ${doi}`);
       this.editN = null; msg(`Đã lưu tờ trình số ${n}.`, 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
@@ -192,8 +202,9 @@ page('totrinh', {
     if (!confirm2($('ttDel'), 'Bấm lại để xóa')) return;
     const row = 5 + n;
     try {
+      const cu = await this.docTT(n);
       await write([[SH.TTR, `B${row}:F${row}`, [['', '', '', '', '']]], [SH.TTR, `S${row}:U${row}`, [['', '', '']]]]);
-      await logNK(`15_TO_TRINH!B${row}`, `Xóa tờ trình số ${n}`);
+      await logNK(`15_TO_TRINH!B${row}`, `Xóa tờ trình số ${n}. ${this.doiTT(cu, ['', '', '', '', '', ''])}`);
       this.editN = null; msg('Đã xóa.', 'ok'); await this.load();
     } catch (e) { fail(e); }
   },
@@ -205,8 +216,10 @@ page('totrinh', {
     if (st === 'Đã nhập xong' && num(g3) > 0) return msg(`Còn ${g3} phiếu LỖI – sửa trước khi chọn "Đã nhập xong".`, 'err');
     if (st === 'Đã nhập xong' && c !== '' && +c !== num(e3)) return msg(`Số tờ Ban kiểm phiếu đếm (${c}) khác số đã nhập (${e3}).`, 'err');
     try {
+      const cu = (await read({ v: [SH.TTR, 'C3:C4'] })).v;
       await write([[SH.TTR, 'C3:C4', [[st], [c === '' ? '' : +c]]]]);
-      await logNK('15_TO_TRINH!C3:C4', `Trạng thái biểu quyết: ${st}${c !== '' ? ', ' + c + ' tờ' : ''}`);
+      const doi = nkDoi([['Trạng thái biểu quyết', cu[0][0], st], ['Số tờ Ban kiểm phiếu đếm', cu[1][0], c === '' ? '' : +c]]);
+      if (doi) await logNK('15_TO_TRINH!C3:C4', doi, `Đã nhập ${e3} tờ`);
       msg('Đã lưu trạng thái.', 'ok'); await this.load();
     } catch (e) { fail(e); }
   }

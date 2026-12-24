@@ -193,7 +193,7 @@ page('codong', {
       const dup = dk && this.rows.find(r => r.row !== row && r.dk && digits(r.dk) === digits(dk) && r.dk.toUpperCase() === dk.toUpperCase());
       try {
         await write([[SH.CD, `B${row}:D${row}`, [[ma, ten, cp]]], [SH.CD, `G${row}`, [[gc]]], [SH.CD, `J${row}:M${row}`, [[dk, sdt, dc, lk]]]]);
-        const doi = nkDoi([['Mã', x.ma, ma], ['Tên', x.ten, ten], ['CP', x.cp, cp], ['ĐKSH', x.dk, dk], ['SĐT', x.sdt, sdt], ['Địa chỉ', x.dc, dc], ['Lưu ký', x.lk, lk], ['Ghi chú', x.gc, gc]]);
+        const doi = nkDoi([['Mã', x.ma, ma], ['Tên', x.ten, ten], ['CP', x.cp, cp], ['ĐKSH', x.dk, dk, 'kin'], ['SĐT', x.sdt, sdt, 'kin'], ['Địa chỉ', x.dc, dc, 'kin'], ['Lưu ký', x.lk, lk], ['Ghi chú', x.gc, gc]]);
         if (doi) await logNK(`02_CO_DONG dòng ${row}`, `Sửa cổ đông ${x.ma} – ${x.ten}. ${doi}`);
         e.hidden = true; await this.load();
         msg('Đã lưu cổ đông dòng ' + row + (dup ? `\nLưu ý: số ĐKSH trùng với ${dup.stt}. ${dup.ten}` : ''), dup ? 'warn' : 'ok');

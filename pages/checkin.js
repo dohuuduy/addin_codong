@@ -279,10 +279,11 @@ page('checkin', {
       ];
       if (!sua) list.push([SH.CI, `N${row}:O${row}`, [[nowSerial(), S.user]]]);
       await write(list);
-      if (sua) {
+      if (cur.ht) {                                      // kể cả dòng gõ tay trên sheet chưa có giờ đến
         const truoc = `${cur.ht}${cur.ht !== HT1 && cur.nhan ? ' → ' + cur.nhan : ''}${cur.g !== '' ? ' · ' + fmtN(cur.g, 0) + ' CP' : ''}${cur.gq ? ' · giấy UQ: ' + cur.gq : ''}`;
         const sau = `${[HT1, HT2, HT3][type - 1]}${type === 2 ? ' → ' + this.rcd.label : type === 3 ? ' → ' + J : ''}${G !== '' ? ' · ' + fmtN(G, 0) + ' CP' : ''}${M ? ' · giấy UQ: ' + M : ''}`;
-        if (truoc !== sau) await logNK(`02B_CHECKIN dòng ${row}`, `Sửa check-in ${ten}: ${truoc} ⇒ ${sau}`, 'Giữ nguyên giờ check-in ban đầu');
+        const cc = String(cur.idN || '') !== K ? ` · CCCD người nhận: ${nkKin(cur.idN, K)}` : '';
+        if (truoc !== sau || cc) await logNK(`02B_CHECKIN dòng ${row}`, `Sửa check-in ${ten}: ${truoc === sau ? sau : truoc + ' ⇒ ' + sau}${cc}`, sua ? 'Giữ nguyên giờ check-in ban đầu' : 'Trước đó chưa có giờ đến, ghi giờ hiện tại');
       }
       const chk = await read({ v: [SH.CI, `F${row}:P${row}`] });
       if (type === 3 && chk.v[0][4] !== J) throw new Error('Họ tên chưa được ghi vào sheet');
@@ -312,7 +313,7 @@ page('checkin', {
     const row = cur.row, ten = `${cur.stt}. ${cur.ten}`;
     try {
       await write([[SH.CI, `E${row}`, [['']]], [SH.CI, `G${row}`, [['']]], [SH.CI, `I${row}:K${row}`, [['', '', '']]], [SH.CI, `M${row}:O${row}`, [['', '', '']]]]);
-      await logNK(`02B_CHECKIN dòng ${row}`, `Hủy check-in ${ten} (trước đó: ${cur.ht || '—'})`, '');
+      await logNK(`02B_CHECKIN dòng ${row}`, `Hủy check-in ${ten} (trước đó: ${cur.ht || '—'}${cur.ht && cur.ht !== HT1 && cur.nhan ? ' → ' + cur.nhan : ''}${cur.g !== '' ? ' · ' + fmtN(cur.g, 0) + ' CP' : ''}${num(cur.t) > 0 ? ' · đến ' + fmtDT(cur.t) : ''})`, '');
     } catch (e) { return fail(e); }
     await this.load(); this.resetForm(); msg('Đã hủy check-in: ' + ten, 'warn');
   },

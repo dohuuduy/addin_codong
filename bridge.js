@@ -196,9 +196,8 @@ async function brFromChild(o) {
       const u = Uint8Array.from(atob(o.b64), c => c.charCodeAt(0));
       saveBlob(new Blob([u], { type: o.type || 'application/octet-stream' }), o.name); return reply({ ok: true });
     }
-    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'datPhan', 'logNK'].includes(o.name)) {
-      const u0 = S.user; if (o.user) S.user = o.user;
-      try { return reply({ ok: true, res: await window[o.name](...(o.args || [])) }); } finally { S.user = u0; }
+    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'datPhan', 'logNK', 'nkTinhTrang'].includes(o.name)) {
+      return reply({ ok: true, res: await window[o.name](...(o.args || [])) });      // tên người thao tác đi kèm trong args: đổi tạm S.user thì việc chạy chồng nhau sẽ ghi nhầm tên
     }
     if (o.op === 'close') { try { BR.dlg.close(); } catch (e) { } brWinClosed(); return; }
     reply({ ok: false, err: { message: 'Lệnh không hỗ trợ: ' + o.op } });

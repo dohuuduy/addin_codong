@@ -232,6 +232,7 @@ page('ky', {
     const kq = await busy($('kyInit'), 'Đang xóa…', async () => {
       try {
         let luuK = k.xoaDo && !k.xoaDo.daChot ? Object.assign({}, k.xoaDo) : null; if (luuK) delete luuK.dem;      // đã lưu trữ ở lần trước → chỉ xóa nốt
+        await nkTinhTrang();                                     // ghi nốt nhật ký của kỳ cũ
         const tatDt = await nqTatKy();                           // dừng nhận từ điện thoại trước khi lưu trữ và xóa, để lượt quét không lọt sang kỳ mới
         if (luu) {                                               // lưu trữ hỏng (sai mật khẩu…) → dừng, chưa xóa gì
           msg('Đang lưu trữ kỳ cũ…', 'info');
@@ -285,6 +286,7 @@ page('ky', {
           dhd_khoa: null, dhd_phan: null
         });
         if (JSON.stringify(await this.docQT()) !== truoc) cb.push('Có ô quy tắc khác trước khi xóa – so lại 01_THONG_TIN, 00_DIEU_LE, 15_TO_TRINH với bản sao.');
+        await nkTinhTrang(true);                                 // thay đổi của kỳ cũ còn chờ thì bỏ, không để lọt sang nhật ký kỳ mới
         await logNK('Kỳ đại hội', `KẾT THÚC KỲ ${maCu || k.ma || ''}: xóa dữ liệu nhập${luuK ? ` (đã lưu ${luuK.n} dòng vào ${SH.LT})` : ''}`, `Giữ quy tắc tính tỷ lệ; giữ thêm: ${[keepCD && 'cổ đông', keepUV && 'ứng viên', keepBKP && 'thành phần ký', keepTT && 'tờ trình'].filter(Boolean).join(', ') || 'không'}`);
         return { cb, luuK, tatDt };
       } catch (e) { fail(e); return { loi: e }; }

@@ -129,9 +129,10 @@ page('kiemphieu', {
       if (bad) return msg(`Còn ${bad} phiếu LỖI NHẬP / CHỜ BKP – xử lý trước khi chọn "Đã nhập xong".`, 'err');
     }
     try {
-      const old = this.r.st[0][0];
+      const q = {}; list.forEach((x, i) => { q['o' + i] = [x[0], x[1]]; }); const cu = await read(q);      // giá trị ngay trước khi ghi
       await write(list);
-      if (old !== st) await logNK(`${M.status[0]}!${M.status[1]}`, `Trạng thái nhập phiếu ${M.label}: ${old || '—'} → ${st}`, M.count ? `BKP đếm ${$('kpCnt').value || '—'} tờ; đã nhập ${this.rows.length} tờ` : '');
+      const doi = nkDoi(list.map((x, i) => [i === 0 ? 'Trạng thái nhập phiếu' : M.count ? 'Số tờ Ban kiểm phiếu đếm' : 'Mẫu số bầu lại', cu['o' + i][0][0], x[2][0][0]]));
+      if (doi) await logNK(list.map(x => `${x[0]}!${x[1]}`).join(', '), `${M.label}. ${doi}`, `Đã nhập ${this.rows.length} tờ`);
       await this.load(); msg('Đã lưu trạng thái nhập phiếu ' + M.label, 'ok');
     } catch (e) { fail(e); }
   },
@@ -219,6 +220,11 @@ page('kiemphieu', {
     $('kpFlags').querySelectorAll('input:checked').forEach(c => { if (T(25 + +c.dataset.fl) === 'Không hợp lệ') notes.push(['err', `${this.flagNames[+c.dataset.fl]} → KHÔNG HỢP LỆ`]); });
     $('kpSum').innerHTML = line + notes.map(n => `<div class="chip ${n[0]}" style="margin-top:3px;white-space:normal">${esc(n[1])}</div>`).join('');
   },
+  // các ô nhập của một phiếu trước → sau, cho nhật ký; v = cả dòng cũ
+  doiPhieu(v, vals, flags, note) {
+    const ten = i => { const c = this.cands.find(x => x.i === i); return c ? c.name : 'cột ' + colLetter(8 + i); };
+    return nkDoi([...vals.map((x, i) => [ten(i), v[7 + i], x]), ...flags.map((x, i) => [this.flagNames[i], v[29 + i], x]), ['Ghi chú', v[38], note]]);
+  },
   // ---------- lưu / xóa ----------
   async save() {
     const M = this.M(), cur = this.cur;
@@ -242,6 +248,7 @@ page('kiemphieu', {
       if (!row) return msg(`Sheet đã đủ ${R(M.sheet) - 5} phiếu.`, 'err');
     }
     try {
+      const cu = isNew ? null : (await read({ v: [M.sheet, `A${row}:AM${row}`] })).v[0], note = $('kpNote').value;
       const list = [
         [M.sheet, `B${row}`, [[cur.n]]],
         [M.sheet, `H${row}:AA${row}`, [vals]],
@@ -252,7 +259,7 @@ page('kiemphieu', {
       await write(list);
       const back = await read({ r: [M.sheet, `AH${row}:AJ${row}`] });
       const [kl, ly] = back.r[0];
-      if (!isNew) await logNK(`${M.sheet} dòng ${row}`, `Sửa phiếu ${cur.code} (${cur.ten}) → ${kl}`, $('kpNote').value);
+      if (!isNew) await logNK(`${M.sheet} dòng ${row}`, `Sửa phiếu ${cur.code} (${cur.ten}): ${this.doiPhieu(cu, vals, flags, note) || 'không đổi nội dung'}; kết luận: ${cu[33] || '—'} → ${kl}`);
       $('kpRes').innerHTML = `<div class="banner ${cls(kl)}">${esc(cur.code)} · ${esc(cur.ten)}<br>${esc(ly || kl)}</div>`;
       this.resetForm(true);
       await this.load();
@@ -265,11 +272,12 @@ page('kiemphieu', {
     if (!confirm2($('kpDel'), 'Bấm lại để XÓA phiếu')) return;
     const row = cur.row;
     try {
+      const cu = (await read({ v: [M.sheet, `A${row}:AM${row}`] })).v[0];
       await write([
         [M.sheet, `B${row}`, [['']]], [M.sheet, `G${row}:AA${row}`, [new Array(21).fill('')]],
         [M.sheet, `AD${row}:AG${row}`, [['', '', '', '']]], [M.sheet, `AK${row}:AM${row}`, [['', '', '']]]
       ]);
-      await logNK(`${M.sheet} dòng ${row}`, `Xóa phiếu ${cur.code} (${cur.ten})`, $('kpNote').value);
+      await logNK(`${M.sheet} dòng ${row}`, `Xóa phiếu ${cur.code} (${cur.ten}), kết luận ${cu[33] || '—'}. ${this.doiPhieu(cu, new Array(20).fill(''), ['', '', '', ''], '')}${cu[6] !== '' ? `; Cách bầu: ${cu[6]} → (trống)` : ''}`);
       $('kpRes').innerHTML = `<div class="banner warn">Đã xóa phiếu ${esc(cur.code)}</div>`;
       this.resetForm(true); await this.load();
     } catch (e) { fail(e); }
