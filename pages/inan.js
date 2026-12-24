@@ -188,9 +188,9 @@ function inFill(f, D, R, miss) {
 async function inMerges(ctx, blk) {
   if (!apiOk('ExcelApi', '1.13')) return null;             // null = không dò được ô gộp
   try {
-    const m = blk.getMergedAreasOrNullObject(); m.load('address'); await ctx.sync();
-    if (m.isNullObject || !m.address) return [];
-    return String(m.address).split(',').map(a => a.replace(/^.*!/, '').replace(/\$/g, '')).filter(a => /^[A-Z]+\d+(:[A-Z]+\d+)?$/.test(a)).map(a => { const x = /^([A-Z]+)(\d+)/.exec(a), p = parseA1A(a); return { r: +x[2] - 1, c: colIndex(x[1]), h: p.h, w: p.w }; });
+    const m = blk.getMergedAreasOrNullObject(); m.areas.load('items/rowIndex,items/columnIndex,items/rowCount,items/columnCount'); await ctx.sync();
+    if (m.isNullObject) return [];
+    return m.areas.items.map(x => ({ r: x.rowIndex, c: x.columnIndex, h: x.rowCount, w: x.columnCount }));      // địa chỉ chỉ có ô đầu (F1, không phải F1:F5) nên không dùng được
   } catch (e) { console.warn('inMerges', e); return null; }
 }
 // opt.nen: in từ màn Check-in – không chuyển người dùng sang sheet IN_TAM
@@ -248,14 +248,26 @@ async function inExcel(sheetName, datas, raws, opt = {}) {
       if (k % 40 === 0) await ctx.sync();
     }
     await ctx.sync();
-    datas.forEach((D, k) => ph.forEach(([i, j, f]) => { out.getRangeByIndexes(r0 + k * h + i, c0 + j, 1, 1).values = [[laAnh.has(i + ',' + j) ? '' : inChu(inFill(f, D, raws[k], miss))]]; }));
+    const o1 = (D, k, i, j, f) => laAnh.has(i + ',' + j) ? '' : inChu(inFill(f, D, raws[k], miss));
+    if (blk.formulas.some(x => x.some(f => typeof f === 'string' && f.startsWith('=')))) {      // mẫu có công thức: chỉ ghi ô có biến, để công thức đã chép tự trỏ đúng dòng
+      datas.forEach((D, k) => ph.forEach(([i, j, f]) => { out.getRangeByIndexes(r0 + k * h + i, c0 + j, 1, 1).values = [[o1(D, k, i, j, f)]]; }));
+    } else {                                                                                    // ghi cả khối một lần: mỗi lần ghi Excel mất 0,2–0,5 giây với file này
+      const co = new Set(ph.map(([i, j]) => i + ',' + j));
+      for (let k = 0; k < N; k += 40) {
+        const M = []; for (let q = k; q < Math.min(N, k + 40); q++) blk.formulas.forEach((row, i) => M.push(row.map((f, j) => co.has(i + ',' + j) ? o1(datas[q], q, i, j, f) : inChu(f))));
+        out.getRangeByIndexes(r0 + k * h, c0, M.length, w).values = M; await ctx.sync();
+      }
+    }
     await ctx.sync();
+    // vị trí thật của ô mã ở từng trang: nhân k với chiều cao khối bị lệch dần vì Excel làm tròn chiều cao dòng
+    const tren = []; for (let k = 0; k < N && anh.length; k++) tren.push(anh.map(x => { const c = out.getRangeByIndexes(r0 + k * h + x.i, c0 + x.j, 1, 1); c.load('top'); return c; }));
+    if (anh.length) await ctx.sync();
     for (let k = 0; k < N && anh.length; k++) {
-      anh.forEach(x => {
+      anh.forEach((x, ia) => {
         if (!datas[k].ma_quet) return;
         const a = mvAnh(x.m[1].toLowerCase() === 'qr' ? 'qr' : 'vach', datas[k].ma_quet), W = Math.max(8, x.p.w - 2), H = Math.max(8, x.p.h - 2);
         const w = Math.min(W, H * a.ty), hh = w / a.ty, sh = out.shapes.addImage(a.b64);
-        sh.lockAspectRatio = false; sh.width = w; sh.height = hh; sh.left = x.p.l + (x.p.w - w) / 2; sh.top = x.p.t + k * num(blk.height) + (x.p.h - hh) / 2;
+        sh.lockAspectRatio = false; sh.width = w; sh.height = hh; sh.left = x.p.l + (x.p.w - w) / 2; sh.top = num(tren[k][ia].top) + (x.p.h - hh) / 2;
       });
       if (k % 25 === 24) await ctx.sync();
     }
@@ -418,10 +430,11 @@ async function inMakeExcelTpl(L, d, sheets) {
     all.format.font.name = 'Times New Roman'; all.format.font.size = 12; all.format.verticalAlignment = 'Center';
     cols.forEach((wd, j) => { ws.getRangeByIndexes(0, j, 1, 1).format.columnWidth = wd; });
     for (let i = 1; i <= last; i++) ws.getRange(`A${i}`).format.rowHeight = heights[i] || 18;
+    const M = Array.from({ length: last }, () => Array(6).fill('')); cells.forEach(x => { const m = /^([A-Z]+)(\d+)/.exec(x.a); M[m[2] - 1][colIndex(m[1])] = x.t; });
+    all.values = M;                                          // ghi chữ một lần rồi mới gộp ô
     cells.forEach(x => {
       const g = ws.getRange(x.a); if (x.a.includes(':')) g.merge(false);
       g.format.font.name = 'Times New Roman'; g.format.font.size = 12; g.format.verticalAlignment = 'Center';   // gộp ô làm mất định dạng đã đặt
-      const p = parseA1A(x.a); g.values = Array.from({ length: p.h }, (_, i) => Array.from({ length: p.w }, (_, j) => i === 0 && j === 0 ? x.t : ''));
       if (x.b) g.format.font.bold = true; if (x.i) g.format.font.italic = true; if (x.z) g.format.font.size = x.z;
       g.format.horizontalAlignment = x.c ? 'Center' : x.r ? 'Right' : 'Left';
       if (x.wr) g.format.wrapText = true; if (x.s) g.format.shrinkToFit = true; if (x.n) g.numberFormat = [['#,##0']];
