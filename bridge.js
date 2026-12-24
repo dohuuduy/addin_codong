@@ -150,13 +150,14 @@ function brSession(sid) {
     for (; ;) {
       const job = await new Promise(r => { if (s.q.length) r(s.q.shift()); else s.wake = r; });
       if (job.end) break;
-      const loads = [], results = [];
+      const loads = [], results = [], rong = [];
       try {
         for (const op of job.ops) {
           if (op.t === 'get') objs[op.id] = objs[op.on][op.k];
           else if (op.t === 'set') objs[op.on][op.k] = dec(op.v);
           else if (op.t === 'call') {
             const res = objs[op.on][op.m](...dec(op.a)); objs[op.id] = res;
+            if (/OrNullObject$/.test(op.m)) rong.push(op.id);      // Excel cho biết isNullObject dù chưa load: cửa sổ lớn cũng phải thế, nếu không sẽ coi mọi sheet là không có
             if (res && typeof res === 'object' && typeof res.load !== 'function' && 'value' in res) results.push(op.id);
           } else if (op.t === 'load') {
             const a = dec(op.a); objs[op.on].load(...a);
@@ -175,6 +176,7 @@ function brSession(sid) {
           else { try { Object.assign(d, o.toJSON()); } catch (e) { } }
           try { d.isNullObject = o.isNullObject; } catch (e) { }
         }
+        for (const id of rong) { try { data[id] = Object.assign(data[id] || {}, { isNullObject: objs[id].isNullObject }); } catch (e) { } }
         for (const id of results) { try { data[id] = { value: objs[id].value }; } catch (e) { } }
         job.reply({ ok: true, res: data });
       } catch (e) { job.reply({ ok: false, err: { message: e.message, code: e.code } }); }

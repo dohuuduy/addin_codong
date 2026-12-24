@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.35.2';
+const APP_VER = '1.35.3';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -226,6 +226,7 @@ async function loadCap(force) {
 const capShort = need => CAP_BLOCKS.filter(b => CAP.last[b[0]] && capOf(b[0]) < need).map(b => b[0]);
 // Mở rộng: chèn dòng ngay TRƯỚC dòng cuối của mỗi vùng → mọi công thức tham chiếu cả vùng (ở mọi sheet) tự giãn theo;
 // sau đó chép công thức của dòng mẫu (dòng ngay trên vùng chèn) xuống các dòng mới. Định dạng, ô mở khóa, danh sách chọn đi theo dòng trên.
+// Dòng cuối bị đẩy xuống nên dữ liệu nhập ở đó được đưa về dòng cũ: STT = số dòng, đổi dòng là đổi mã phiếu của người đó.
 async function ensureCap(need) {
   await loadCap(true);
   const target = capTarget(need), todo = CAP_BLOCKS.filter(b => CAP.last[b[0]] && capOf(b[0]) < target);
@@ -235,17 +236,24 @@ async function ensureCap(need) {
     const J = todo.map(([s, first]) => {
       const ws = ctx.workbook.worksheets.getItem(s), last = R(s), k = target - (last - first + 1);
       ws.protection.load('protected,options'); const ur = ws.getUsedRange(false); ur.load('columnIndex,columnCount');
-      return { s, ws, first, last, k, ur };
+      const loc = apiOk('ExcelApi', '1.9') ? ws.autoFilter : null; if (loc) loc.load('isDataFiltered');
+      return { s, ws, first, last, k, ur, loc };
     });
     await ctx.sync();
     J.forEach(j => { j.opt = j.ws.protection.protected ? JSON.parse(JSON.stringify(j.ws.protection.options)) : null; if (j.opt) j.ws.protection.unprotect(''); });
     await ctx.sync();
     try {
+      // đang lọc thì Excel chèn dòng không đủ chỗ quanh dòng ẩn → bỏ điều kiện lọc trước (nút lọc còn nguyên)
+      J.forEach(j => { if (j.loc && j.loc.isDataFiltered) j.loc.clearCriteria(); j.nc = j.ur.columnIndex + j.ur.columnCount; j.goc = j.ws.getRange(`A${j.last}:${colLetter(j.nc - 1)}${j.last}`); j.goc.load('formulasR1C1'); });
+      await ctx.sync();
+      J.forEach(j => { j.goc = j.goc.formulasR1C1[0].slice(); });
       // chèn TRƯỚC dòng cuối của mọi vùng trong cùng một lần, rồi mới chép công thức (giữ khớp 02 ↔ 02B dòng+1)
       J.forEach(j => j.ws.getRange(`${j.last}:${j.last + j.k - 1}`).insert(Excel.InsertShiftDirection.down));
       await ctx.sync();
-      J.forEach(j => { j.nc = j.ur.columnIndex + j.ur.columnCount; j.tpl = j.ws.getRange(`A${j.last - 1}:${colLetter(j.nc - 1)}${j.last - 1}`); j.tpl.load('formulasR1C1,numberFormat'); });
+      J.forEach(j => { j.tpl = j.ws.getRange(`A${j.last - 1}:${colLetter(j.nc - 1)}${j.last - 1}`); j.tpl.load('formulasR1C1,numberFormat'); j.cuoi = j.ws.getRange(`A${j.last + j.k}:${colLetter(j.nc - 1)}${j.last + j.k}`); j.cuoi.load('formulasR1C1'); });
       await ctx.sync();
+      const hong = J.filter(j => j.goc.some((v, c) => !String(v).startsWith('=') && v !== j.cuoi.formulasR1C1[0][c])).map(j => j.s);
+      if (hong.length) throw new Error(`Dòng cuối của ${hong.join(', ')} không nằm đúng chỗ sau khi chèn. Hãy đóng file KHÔNG LƯU, mở lại, bỏ lọc và ẩn dòng rồi thử lại.`);
       J.forEach(j => j.tpl.formulasR1C1[0].forEach((f, c) => {
         if (!String(f).startsWith('=')) return;
         const col = colLetter(c), r = j.ws.getRange(`${col}${j.last}:${col}${j.last + j.k - 1}`), cot = v => Array.from({ length: j.k }, () => [v]);
@@ -253,6 +261,12 @@ async function ensureCap(need) {
         if (chu) r.numberFormat = cot('General');
         r.formulasR1C1 = cot(f);
         if (chu) r.numberFormat = cot('@');
+      }));
+      J.forEach(j => j.cuoi.formulasR1C1[0].forEach((v, c) => {
+        if (v === '' || String(j.tpl.formulasR1C1[0][c]).startsWith('=')) return;      // chỉ cột nhập liệu
+        const col = colLetter(c), cu = j.ws.getRange(col + (j.last + j.k));
+        j.ws.getRange(col + j.last).copyFrom(cu, 'Values');                             // chép giá trị: giữ số 0 đầu của CCCD, SĐT
+        cu.clear('Contents');
       }));
       await ctx.sync();
     } finally {
