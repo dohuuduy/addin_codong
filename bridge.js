@@ -46,7 +46,7 @@ function brFromParent(o) {
 async function brPull() { const r = await brCall({ op: 'state' }); BR.settings = r.settings || {}; BR.url = r.url || ''; BR.api = r.api || null; }
 // Chỉ lấy lại trạng thái kỳ / khóa (nhẹ, không kèm mẫu Word): khung bên có thể vừa chốt hoặc mở. Gọi trước mọi lệnh khóa, mở, ghi
 const BR_KHOA = ['dhd_ky', 'dhd_khoa', 'dhd_phan', 'dhd_luutru', 'dhd_banluu', 'dhd_dangchot'];
-async function brKhoa() { if (!WIN) return; const r = await brCall({ op: 'state', keys: BR_KHOA }), st = r.settings || {}; BR_KHOA.forEach(k => { if (st[k] == null) delete BR.settings[k]; else BR.settings[k] = st[k]; }); }
+async function brKhoa() { if (!WIN) return; const r = await brCall({ op: 'state', keys: BR_KHOA }), st = r.settings || {}; BR_KHOA.forEach(k => { if (st[k] == null) delete BR.settings[k]; else BR.settings[k] = st[k]; }); BR.xoa = r.xoa || null; }
 
 // ----- Excel.run từ xa: ghi lại thao tác bằng Proxy, gửi khi ctx.sync() -----
 const BR_REF = new WeakMap();   // proxy → hàm lấy id
@@ -189,7 +189,7 @@ async function brFromChild(o) {
   try {
     if (o.op === 'state') {
       const st = {}; (o.keys || BR_KEYS).forEach(k => { const v = sget(k); if (v != null) st[k] = v; });
-      return reply({ ok: true, res: { settings: st, url: docUrl(), api: Object.fromEntries(BR_API.map(v => [v, apiOk('ExcelApi', v)])) } });
+      return reply({ ok: true, res: { settings: st, url: docUrl(), xoa: XD_KHOA.s, api: Object.fromEntries(BR_API.map(v => [v, apiOk('ExcelApi', v)])) } });
     }
     if (o.op === 'sset') { await sset(o.obj); return reply({ ok: true }); }
     if (o.op === 'sync') return brPush(brSession(o.sid), { ops: o.ops, reply });
@@ -198,7 +198,7 @@ async function brFromChild(o) {
       const u = Uint8Array.from(atob(o.b64), c => c.charCodeAt(0));
       saveBlob(new Blob([u], { type: o.type || 'application/octet-stream' }), o.name); return reply({ ok: true });
     }
-    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'datPhan', 'logNK', 'nkTinhTrang'].includes(o.name)) {
+    if (o.op === 'fn' && ['taiBanSao', 'scanUnlocked', 'nqTatKy', 'xdXoa', 'datPhan', 'logNK', 'nkTinhTrang'].includes(o.name)) {
       return reply({ ok: true, res: await window[o.name](...(o.args || [])) });      // tên người thao tác đi kèm trong args: đổi tạm S.user thì việc chạy chồng nhau sẽ ghi nhầm tên
     }
     if (o.op === 'close') { try { BR.dlg.close(); } catch (e) { } brWinClosed(); return; }

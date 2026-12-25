@@ -24,7 +24,9 @@ page('checkin', {
       <div class="cilg small"><span><i class="qk sw">✔</i> Chưa check-in</span><span><i class="cis">✔ TT</i> Trực tiếp</span><span><i class="cis uq">✔ UQ</i> UQ cho CĐ</span><span><i class="cis ng">✔ UQ ngoài</i> UQ người ngoài</span><span class="kbh" tabindex="0" title="Phím tắt&#10;Ô tìm: ↑↓ chọn dòng · Enter mở phiếu · Ctrl+Enter check-in trực tiếp ngay&#10;Trong phiếu: 1/2/3 chọn hình thức · Enter lưu · Esc đóng">⌨ Phím tắt</span></div>
       <div class="ciin small"><b>🖨 Phiếu in:</b> <span id="ciInT"></span><label title="Lưu check-in xong là in ngay các phiếu đã tích (phiếu đã in rồi thì bỏ qua)"><input type="checkbox" id="ciInA"> Tự in khi check-in xong</label><span id="ciInS"></span></div>
       <details class="card" id="nqBox" ${NQ.on ? 'open' : ''}><summary><b>📱 Check-in bằng điện thoại</b> <span id="nqChip"></span></summary><div id="nqBody" style="margin-top:8px"></div></details>
-      <div id="ciList"></div>`;
+      <div id="ciList"></div>
+      <div id="ciXd" style="margin-top:12px"></div>`;
+    xdVe('ciXd', 'ci', async ok => { if (ok) this.resetForm(); await this.load(); });
     this.cur = null; this.type = null; this.rcd = null;
     $('ciQ').oninput = () => this.renderList();
     this.f = 'all';

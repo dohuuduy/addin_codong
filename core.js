@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.35.3';
+const APP_VER = '1.36.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -160,6 +160,7 @@ async function read(spec) {
 async function write(list) {
   await brKhoa();
   if (chanChotKy(list)) throw new Error('Đang chốt kỳ – chờ chốt xong, chưa ghi được.');
+  if (xdKhoa(list)) throw new Error('Đang xóa số liệu của phần này – chờ xong rồi làm lại, chưa ghi được.');
   const pk = list.map(x => phanCua(x[0], x[1])).find(Boolean); if (pk) throw new Error(phanBao(pk));
   return Excel.run(async ctx => {
     const rs = list.map(([s, a]) => { const r = ctx.workbook.worksheets.getItem(s).getRange(a); r.load('formulas,address'); return r; });

@@ -32,11 +32,13 @@ page('kiemphieu', {
         </div>
       </div>
       <div id="kpRes"></div>
+      <div id="kpVua"></div>
       <h3>Danh sách phiếu bầu</h3>
       <div class="seg" id="kpLF"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa nhập</button><button data-f="da">Đã nhập</button><button data-f="pb">Lỗi / chờ BKP</button><button data-f="khl">Không hợp lệ</button></div>
       <div id="kpList"></div>
       <h3>Kết thúc nhập phiếu</h3>
-      <div class="card" id="kpEnd"></div>`;
+      <div class="card" id="kpEnd"></div>
+      <div id="kpXd" style="margin-top:12px"></div>`;
     $('kpM').querySelectorAll('button').forEach(b => b.onclick = () => { this.mode = b.dataset.m; this.resetForm(); this.load(); syncSheet(); });
     $('kpNo').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); this.lookup(); } };
     $('kpFind').onclick = () => this.lookup();
@@ -80,6 +82,8 @@ page('kiemphieu', {
     $('kpGo').onclick = () => go(M.sheet, 'B6');
     this.renderList(); this.renderEnd();
     if (this.cur) this.renderSum();
+    vuaVe('kpVua', this.rows, 37, x => `${M.pre}${pad4(x.n)} · ${x.v[3]}`, (x, b) => this.xoaPhieu(x, b));
+    xdVe('kpXd', this.mode, async ok => { if (ok) this.resetForm(); await this.load(); });
   },
   renderList() {
     const M = this.M(), re = new RegExp('^' + M.pre + '(\\d+)$'), byN = new Map(this.rows.map(x => [x.n, x])), all = [];
@@ -155,7 +159,7 @@ page('kiemphieu', {
     const d = this.r.dk[di];
     const right = M.mul ? num(d[4]) * this.blSeats[M.mul[1]] : num(d[M.dkRight]);
     const ex = this.rows.find(x => x.n === n);
-    this.cur = { n, code, ma: d[1], ten: d[2], cp: d[4], right, row: ex ? ex.row : null };
+    this.cur = { n, code, ma: d[1], ten: d[2], cp: d[4], right, row: ex ? ex.row : null, luc: ex ? ex.v[37] : null };
     $('kpInfo').innerHTML = `<b>${esc(code)}</b> · ${esc(d[2])} <small>(${esc(d[1])})</small><br>CP dự họp ${fmtN(d[4], 0)} · <b>Tổng quyền bầu ${fmtN(right)}</b>` +
       (ex ? `<br><span class="chip warn">Phiếu đã nhập ở dòng ${ex.row} – đang SỬA</span> ${chip(ex.v[33])}` : '');
     $('kpBody').hidden = false; $('kpDel').hidden = !ex;
@@ -242,13 +246,19 @@ page('kiemphieu', {
     }
     const flags = [0, 1, 2, 3].map(i => $('kpFlags').querySelector(`[data-fl="${i}"]`).checked ? 'x' : '');
     let row = cur.row; const isNew = !row;
-    if (isNew) {
-      const used = new Set(this.rows.map(x => x.row));
-      for (let r = 6; r <= R(M.sheet); r++) if (!used.has(r)) { row = r; break; }
-      if (!row) return msg(`Sheet đã đủ ${R(M.sheet) - 5} phiếu.`, 'err');
-    }
     try {
-      const cu = isNew ? null : (await read({ v: [M.sheet, `A${row}:AM${row}`] })).v[0], note = $('kpNote').value;
+      // đọc lại ngay trước khi ghi: cửa sổ kia có thể vừa xóa, sửa phiếu này, hoặc đã dùng dòng đó cho phiếu khác
+      const nay = await read(Object.assign({ b: [M.sheet, `B6:B${R(M.sheet)}`] }, isNew ? {} : { v: [M.sheet, `A${row}:AM${row}`] }));
+      const vt = nay.b.findIndex(x => parseBallotNo(x[0]) === cur.n), cu = isNew ? null : nay.v[0], note = $('kpNote').value;
+      if ((vt < 0 ? null : 6 + vt) !== cur.row || (cu && cu[37] !== cur.luc)) {
+        await this.load(); const ex = this.rows.find(x => x.n === cur.n);
+        cur.row = ex ? ex.row : null; cur.luc = ex ? ex.v[37] : null; $('kpDel').hidden = !ex;
+        return msg(`CHƯA LƯU: phiếu ${cur.code} vừa ${ex ? 'được nhập hoặc sửa' : 'bị xóa'} ở nơi khác. Xem lại, nếu vẫn muốn lưu nội dung đang nhập thì bấm Lưu lần nữa.`, 'warn');
+      }
+      if (isNew) {
+        const tr = nay.b.findIndex(x => x[0] === '' || x[0] == null); if (tr < 0) return msg(`Sheet đã đủ ${R(M.sheet) - 5} phiếu.`, 'err');
+        row = 6 + tr;
+      }
       const list = [
         [M.sheet, `B${row}`, [[cur.n]]],
         [M.sheet, `H${row}:AA${row}`, [vals]],
@@ -265,21 +275,23 @@ page('kiemphieu', {
       await this.load();
     } catch (e) { fail(e); }
   },
-  async del() {
-    const M = this.M(), cur = this.cur;
-    if (!cur || !cur.row) return;
+  del() { const c = this.cur, x = c && c.row && this.rows.find(y => y.row === c.row && y.n === c.n); if (x) return this.xoaPhieu(x, $('kpDel')); },
+  // x: dòng phiếu trong this.rows; đọc lại ngay trước khi xóa để không xóa nhầm phiếu khác vừa ghi vào dòng đó
+  async xoaPhieu(x, btn) {
+    const M = this.M(), row = x.row, cur = { code: M.pre + pad4(x.n), ten: x.v[3] };
     if (!requireUser() || !requireUnlocked()) return;
-    if (!confirm2($('kpDel'), 'Bấm lại để XÓA phiếu')) return;
-    const row = cur.row;
+    if (!confirm2(btn, `Bấm lại để XÓA ${cur.code}`)) return;
     try {
       const cu = (await read({ v: [M.sheet, `A${row}:AM${row}`] })).v[0];
+      if (parseBallotNo(cu[1]) !== x.n || cu[37] !== x.v[37]) { await this.load(); return msg(`Phiếu ${cur.code} vừa được sửa ở nơi khác – CHƯA xóa. Xem lại rồi làm lại.`, 'warn'); }
       await write([
         [M.sheet, `B${row}`, [['']]], [M.sheet, `G${row}:AA${row}`, [new Array(21).fill('')]],
         [M.sheet, `AD${row}:AG${row}`, [['', '', '', '']]], [M.sheet, `AK${row}:AM${row}`, [['', '', '']]]
       ]);
       await logNK(`${M.sheet} dòng ${row}`, `Xóa phiếu ${cur.code} (${cur.ten}), kết luận ${cu[33] || '—'}. ${this.doiPhieu(cu, new Array(20).fill(''), ['', '', '', ''], '')}${cu[6] !== '' ? `; Cách bầu: ${cu[6]} → (trống)` : ''}`);
       $('kpRes').innerHTML = `<div class="banner warn">Đã xóa phiếu ${esc(cur.code)}</div>`;
-      this.resetForm(true); await this.load();
+      if (this.cur && this.cur.n === x.n) this.resetForm(true);      // đang nhập dở phiếu khác thì giữ nguyên
+      await this.load();
     } catch (e) { fail(e); }
   },
   resetForm(keepRes) {

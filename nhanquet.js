@@ -97,6 +97,7 @@ async function nqVong() {                   // vòng nhận: lấy lượt chờ
   const w = ms => new Promise(r => setTimeout(r, ms)), my = NQ.vong = {}; let kq = [], loi = 0; NQ.cuoi = Date.now();
   while (NQ.on && NQ.vong === my) {
     try {
+      if (nqDangTam()) { nqBao('Tạm dừng nhận: đang xóa check-in…', 'warn'); await w(300); continue; }
       if (nqKy() !== NQ.ky) { await nqTat(); return msg('Đã dừng nhận check-in bằng điện thoại vì file vừa chuyển sang kỳ mới.', 'warn'); }
       const r = await QM.goi(NQ.c.id, { viec: 'lay', p: NQ.p, a: NQ.c.a, h: NQ.h, kq });
       if (!NQ.on || NQ.vong !== my) return;
@@ -104,13 +105,16 @@ async function nqVong() {                   // vòng nhận: lấy lượt chờ
       if (r.loi === 'MAYKHAC') { NQ.on = false; nqDau(''); nqMoKhung(); nqBao('Đã dừng: máy hoặc cửa sổ Excel khác vừa bật nhận check-in.', 'err'); return; }
       if (r.loi === 'DONG') { const k = await nqMo(); if (k.loi) throw new Error(k.loi === 'KHOA' ? 'trạm đã khóa cho máy tính khác' : k.loi); if (k.ban) await w(500); continue; }
       if (r.loi) throw new Error('Trạm từ chối: ' + r.loi);
-      loi = 0; kq = []; let cho = 0; const Q = r.q || [], moi = Q.filter(x => !NQ.done.has(x.id));
+      loi = 0; kq = [];
+      if (nqDangTam()) continue;                // lượt vừa lấy còn ở trạm, lần sau lấy lại
+      let cho = 0; const Q = r.q || [], moi = Q.filter(x => !NQ.done.has(x.id));
       if (moi.length) {
         NQ.cuoi = Date.now();
         const nho = (x, o) => { NQ.done.set(x.id, o); if (NQ.done.size > 2000) NQ.done.delete(NQ.done.keys().next().value); };
         try {
           const ms = await Promise.all(moi.map(x => QM.giai(NQ.key, x.d).catch(() => null)));
           if (!NQ.on || NQ.vong !== my) return;
+          if (nqDangTam()) continue;
           NQ.xu = nqXuLyLo(ms, moi.map(x => NQ.thu.has(x.id)));
           try { (await NQ.xu).forEach((o, i) => nho(moi[i], o)); } finally { NQ.xu = null; }
         } catch (e) {                       // Excel bận (đang gõ dở trong ô…) → để lượt chờ, thử lại
@@ -173,6 +177,13 @@ async function nqTatKy() {
   if (WIN) return brCall({ op: 'fn', name: 'nqTatKy', args: [] });
   if (!NQ.on && !NQ.noi) return false;
   await nqTat(); return true;
+}
+// Tạm ngưng xử lý lượt quét ms mili giây (0 = nhận tiếp), giữ nguyên mã kết nối; lượt gửi lên nằm chờ ở trạm.
+// Chỉ gọi ở khung bên (xdXoa). Có hạn để không kẹt nếu lệnh xóa hỏng bất thường. daXoa: vừa xóa hết check-in → đếm lại từ đầu
+const nqDangTam = () => (NQ.tam || 0) > Date.now();
+async function nqTam(ms, daXoa) {
+  NQ.tam = ms ? Date.now() + ms : 0; if (daXoa) { NQ.n = 0; NQ.log = []; }
+  if (ms && NQ.xu) await NQ.xu.catch(() => { });      // lượt đang ghi dở vào Excel: chờ xong hẳn
 }
 
 // ---------- khung điều khiển ở màn Check-in ----------

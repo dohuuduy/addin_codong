@@ -15,11 +15,13 @@ page('kpbq', {
           <button class="btn blue" id="bqFind" style="align-self:flex-end">Mở phiếu</button></div>
         <div id="bqCur"></div>
       </div>
+      <div id="bqVua"></div>
       <h3>Danh sách phiếu biểu quyết</h3>
       <div class="seg" id="bqF" style="margin-bottom:6px"><button data-f="all" class="on">Tất cả</button><button data-f="chua">Chưa nhập</button><button data-f="da">Đã nhập</button><button data-f="err">Phiếu lỗi</button></div>
       <div class="yklg">Ý kiến: <span class="yk y1"><i>1</i>✓</span> Đồng ý <span class="yk y2"><i>1</i>✗</span> Không đồng ý <span class="yk y3"><i>1</i>○</span> Không ý kiến <span class="yk yx"><i>1</i>⚠</span> Không hợp lệ <span class="yk yo"><i>1</i>⊘</span> Không tính · số nhỏ = tờ trình</div>
       <div id="bqBulk"></div>
-      <div id="bqList"></div>`;
+      <div id="bqList"></div>
+      <div id="bqXd" style="margin-top:12px"></div>`;
     this.f = 'all'; this.sel = new Set();
     $('bqFind').onclick = () => this.lookup();
     $('bqNo').onkeydown = e => { if (e.key === 'Enter') this.lookup(); };
@@ -62,6 +64,8 @@ page('kpbq', {
     $('bqSheet').onclick = () => go(SH.KBQ, 'B6');
     this.renderList();
     if (this.cur && !quiet) this.lookup(this.cur.n);
+    vuaVe('bqVua', this.rows, 36, x => `BQ-${pad4(x.n)} · ${x.v[3]}`, (x, b) => this.xoaPhieu(x, b, 'bqVua'));
+    xdVe('bqXd', 'bq', async ok => { if (ok) { this.cur = null; this.sel.clear(); $('bqCur').innerHTML = ''; } await this.load(true); });
   },
   renderList() {
     if (!this.ready) { $('bqList').innerHTML = ''; $('bqBulk').innerHTML = ''; return; }
@@ -107,7 +111,10 @@ page('kpbq', {
     const L = this.all.filter(x => this.sel.has(x.n)), label = BQ_OPTS.find(o => o[0] === val)[1];
     if (!L.length) return;
     if (!confirm2(btn, `Bấm lại: ghi "${label}" cho ${L.length} phiếu`)) return;
-    const used = new Set(this.rows.map(x => x.row)), list = [];
+    let nay; try { nay = await this.docNay(); } catch (e) { return fail(e); }
+    const doiO = L.filter(x => this.lech(nay, x)).length;
+    if (doiO) { await this.load(true); return msg(`CHƯA GHI: ${doiO} phiếu đã chọn vừa thay đổi ở nơi khác. Xem lại rồi bấm lần nữa.`, 'warn'); }
+    const used = new Set(nay.b.map((v, i) => v[0] === '' || v[0] == null ? 0 : KBQ_FIRST + i)), list = [];
     let free = KBQ_FIRST, nNew = 0;
     for (const x of L) {
       let row = x.ex ? x.ex.row : null;
@@ -165,6 +172,9 @@ page('kpbq', {
       const n = +x.dataset.x; if (x.checked) c.sel[n] = '-'; else delete c.sel[n]; this.renderTT();
     });
   },
+  // số phiếu và giờ ghi của mọi dòng, đọc mới từ sheet; lech: phiếu x {n, ex} không còn như lúc màn này tải
+  docNay() { return read({ b: [SH.KBQ, `B${KBQ_FIRST}:B${R(SH.KBQ)}`], t: [SH.KBQ, `AK${KBQ_FIRST}:AK${R(SH.KBQ)}`] }); },
+  lech(nay, x) { const i = x.ex ? x.ex.row - KBQ_FIRST : 0; return x.ex ? !nay.b[i] || bqNo(nay.b[i][0]) !== x.n || nay.t[i][0] !== x.ex.v[36] : nay.b.some(v => v[0] !== '' && bqNo(v[0]) === x.n); },
   async save() {
     if (!requireUser() || !requireUnlocked()) return;
     const c = this.cur; if (!c) return;
@@ -172,13 +182,15 @@ page('kpbq', {
     if (miss.length) return msg(`Chưa chọn ý kiến cho tờ trình số: ${miss.join(', ')}. Phiếu đánh nhiều ô / tẩy xóa → chọn "Không hợp lệ"; cổ đông có lợi ích liên quan → tích "Không tính".`, 'err');
     if (!this.tts.some(t => c.sel[t.n] !== undefined) && !c.ex) return msg('Phiếu chưa chọn ý kiến nào. Phiếu bỏ trống hết → chọn ý kiến tương ứng hoặc "Không hợp lệ".', 'err');
     let row = c.ex ? c.ex.row : null;
-    if (!row) {
-      const used = new Set(this.rows.map(x => x.row));
-      for (let r = KBQ_FIRST; r <= R(SH.KBQ); r++) if (!used.has(r)) { row = r; break; }
-      if (!row) return msg('Sheet 16_KP_TO_TRINH đã đầy.', 'err');
-    }
     const vals = []; for (let n = 1; n <= TT_MAX; n++) vals.push(c.sel[n] === undefined ? '' : c.sel[n]);
     try {
+      // đọc lại ngay trước khi ghi: cửa sổ kia có thể vừa xóa, sửa phiếu này, hoặc đã dùng dòng đó cho phiếu khác
+      const nay = await this.docNay();
+      if (this.lech(nay, c)) {
+        await this.load(true); c.ex = this.rows.find(x => x.n === c.n) || null; if ($('bqDel')) $('bqDel').hidden = !c.ex;
+        return msg(`CHƯA LƯU: phiếu BQ-${pad4(c.n)} vừa ${c.ex ? 'được nhập hoặc sửa' : 'bị xóa'} ở nơi khác. Xem lại, nếu vẫn muốn lưu nội dung đang chọn thì bấm Lưu lần nữa.`, 'warn');
+      }
+      if (!row) { const tr = nay.b.findIndex(v => v[0] === '' || v[0] == null); if (tr < 0) return msg('Sheet 16_KP_TO_TRINH đã đầy.', 'err'); row = KBQ_FIRST + tr; }
       const cu = c.ex ? (await read({ v: [SH.KBQ, `F${row}:AL${row}`] })).v[0] : null, note = $('bqNote').value;
       await write([
         [SH.KBQ, `B${row}`, [['BQ-' + pad4(c.n)]]],
@@ -192,16 +204,19 @@ page('kpbq', {
       await this.load(true); $('bqNo').focus();
     } catch (e) { fail(e); }
   },
-  async del() {
+  del() { const c = this.cur; if (c && c.ex) return this.xoaPhieu(c.ex, $('bqDel')); },
+  // x: dòng phiếu trong this.rows; đọc lại ngay trước khi xóa để không xóa nhầm phiếu khác vừa ghi vào dòng đó
+  async xoaPhieu(x, btn) {
     if (!requireUser() || !requireUnlocked()) return;
-    const c = this.cur; if (!c || !c.ex) return;
-    if (!confirm2($('bqDel'), 'Bấm lại để xóa phiếu')) return;
-    const row = c.ex.row, blank = []; for (let n = 1; n <= TT_MAX; n++) blank.push('');
+    if (!confirm2(btn, `Bấm lại để XÓA BQ-${pad4(x.n)}`)) return;
+    const c = x, row = x.row, blank = []; for (let n = 1; n <= TT_MAX; n++) blank.push('');
     try {
-      const cu = (await read({ v: [SH.KBQ, `F${row}:AL${row}`] })).v[0];
+      const ca = (await read({ v: [SH.KBQ, `A${row}:AL${row}`] })).v[0], cu = ca.slice(5);
+      if (bqNo(ca[1]) !== x.n || ca[36] !== x.v[36]) { await this.load(true); return msg(`Phiếu BQ-${pad4(x.n)} vừa được sửa ở nơi khác – CHƯA xóa. Xem lại rồi làm lại.`, 'warn'); }
       await write([[SH.KBQ, `B${row}`, [['']]], [SH.KBQ, `F${row}:${TT_LAST_COL}${row}`, [blank]], [SH.KBQ, `AJ${row}:AL${row}`, [['', '', '']]]]);
       await logNK(`16_KP_TO_TRINH!B${row}`, `Xóa phiếu biểu quyết BQ-${pad4(c.n)}. ${[bqDoi(cu.slice(0, TT_MAX), blank), nkDoi([['Ghi chú', cu[32], '']])].filter(Boolean).join('; ')}`);
-      this.cur = null; $('bqCur').innerHTML = ''; msg('Đã xóa phiếu.', 'ok'); await this.load(true);
+      if (this.cur && this.cur.n === c.n) { this.cur = null; $('bqCur').innerHTML = ''; }      // đang nhập dở phiếu khác thì giữ nguyên
+      await this.load(true); msg(`Đã xóa phiếu BQ-${pad4(c.n)}.`, 'ok');
     } catch (e) { fail(e); }
   }
 });
