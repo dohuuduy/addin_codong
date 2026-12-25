@@ -14,7 +14,7 @@ const XD = {
   ci: { ten: 'lượt check-in', sheet: SH.CI, dau: 6, cot: ['E:E', 'G:G', 'I:K', 'M:O'], truoc: ['hdqt', 'bks', 'blh', 'blb', 'bq'], dt: true, giu: 'Danh sách cổ đông, ghi chú check-in (cột Q) và sổ in phiếu' }
 };
 // Đang xóa: các sheet không nhận ghi từ add-in (kể cả cửa sổ lớn, xem brKhoa), nếu không phiếu lưu chen vào sẽ mất theo
-const XD_KHOA = { s: null, han: 120000 };      // han: tạo bản sao lâu hơn chừng này (ms) thì bỏ, không xóa
+const XD_KHOA = { s: null, han: 120000, gui: false };      // han: tạo bản sao lâu hơn chừng này (ms) thì bỏ, không xóa · gui: lệnh xóa đã gửi cho Excel
 const xdKhoa = list => { const s = WIN ? BR.xoa : XD_KHOA.s; return !!s && list.some(x => s.includes(x[0])); };
 const xdVung = (x, c) => { const [a, b] = c.split(':'), r2 = R(x.sheet); return `${a}${x.dau}:${b}${r2}`; };
 // đọc mọi ô nhập: so = số thứ tự các dòng có dữ liệu (dòng đầu = 1), dau = dấu để biết số liệu có đổi không
@@ -81,10 +81,10 @@ async function xdMo(h, k) {
   } catch (e) { fail(e); }
 }
 // Excel không trả lời khi tạo bản sao: thôi chờ (khóa ghi được nhả, chưa xóa gì) và bỏ dấu "bản lưu" đang treo trong file
-async function xdHan(p) {
-  let h; const het = new Promise((_, rej) => { h = setTimeout(() => rej(new Error('Excel tạo bản sao quá lâu, đã thôi chờ')), XD_KHOA.han); });
+async function xdHan(tao) {
+  const huy = { bo: false }, p = tao(huy); let h; const het = new Promise((_, rej) => { h = setTimeout(() => rej(new Error('Excel tạo bản sao quá lâu, đã thôi chờ')), XD_KHOA.han); });
   try { return await Promise.race([p, het]); }
-  catch (e) { p.catch(() => { }); if (sget('dhd_banluu')) await sset({ dhd_banluu: null }).catch(() => { }); throw e; }
+  catch (e) { huy.bo = true; p.catch(() => { }); goDauBanSao(huy.dau).catch(() => { }); throw e; }      // không đợi việc gỡ dấu: Excel đang treo thì khóa ghi vẫn phải nhả
   finally { clearTimeout(h); }
 }
 // So số liệu rồi xóa trong CÙNG một lượt Excel: khác dấu thì không xóa. Trả {st: trạng thái trước khi xóa}, hoặc null khi số liệu đã đổi
@@ -93,11 +93,11 @@ function xdGhi(x, dau) {
     const o = (s, a) => { const r = ctx.workbook.worksheets.getItem(s).getRange(a); r.load('values,formulas'); return r; };
     const rs = x.cot.map(c => o(x.sheet, xdVung(x, c))), st = x.tt ? o(...x.tt) : null; await ctx.sync();
     if (JSON.stringify(rs.map(r => r.values)) !== dau) return null;
-    if (rs.some(r => r.formulas.some(v => v.some(f => typeof f === 'string' && f.startsWith('='))))) throw new Error(`Vùng nhập của ${x.sheet} đang có ô công thức – không xóa.`);
-    if (dangChotKy() || phanCua(x.sheet, 'B6')) throw new Error('Vừa bắt đầu chốt ở cửa sổ kia – không xóa.');
+    if (rs.some(r => r.formulas.some(v => v.some(f => typeof f === 'string' && f.startsWith('='))))) throw new Error(`Vùng nhập của ${x.sheet} đang có ô công thức`);
+    if (dangChotKy() || phanCua(x.sheet, 'B6')) throw new Error('Vừa bắt đầu chốt ở cửa sổ kia');
     const cu = st ? st.values[0][0] : '';
     if (apiOk('ExcelApi', '1.6')) ctx.workbook.application.suspendApiCalculationUntilNextSync();
-    rs.forEach(r => r.clear('Contents'));      // không ghi ô trống bằng values: sheet đang lọc thì mất hơn 80 giây, clear chỉ 1–3 giây và xóa cả dòng ẩn
+    XD_KHOA.gui = true; rs.forEach(r => r.clear('Contents'));      // không ghi ô trống bằng values: sheet đang lọc thì mất hơn 80 giây, clear chỉ 1–3 giây và xóa cả dòng ẩn
     if (cu === 'Đã nhập xong') st.values = [['Đang kiểm phiếu']];
     await ctx.sync(); return { st: cu };
   });
@@ -107,23 +107,31 @@ async function xdXoa(k, dau, ai) {
   if (WIN) return brCall({ op: 'fn', name: 'xdXoa', args: [k, dau, S.user] });
   if (XD_KHOA.s) return { loi: 'Cửa sổ kia đang xóa số liệu – chờ xong rồi xem lại. Chưa xóa gì.' };
   const x = XD[k], DOI = 'Số liệu vừa thay đổi trong lúc xác nhận – CHƯA xóa gì. Xem lại số lượng rồi làm lại.';
-  let daXoa = false, ghi = false;
-  XD_KHOA.s = [x.sheet, ...x.truoc.map(t => XD[t].sheet)];
+  let daXoa = false, d, bs, nkXong = false;
+  XD_KHOA.gui = false; XD_KHOA.s = [x.sheet, ...x.truoc.map(t => XD[t].sheet)];
   try {
     if (x.dt) await nqTam(180000);                                  // chờ lượt đang ghi dở xong, lượt mới nằm chờ ở trạm
     await new Promise(r => setTimeout(r, 600));                     // phiếu đã qua bước kiểm khóa thì cho ghi xong, lần đọc dưới sẽ thấy
     await nkTinhTrang();
     let ly = await xdChan(k); if (ly) return { loi: ly };
-    const d = await xdDoc(k); if (d.dau !== dau) return { loi: DOI };
-    const ky = KY() || {}, bs = await xdHan(taiBanSao(tenBanSao(ky.ma || 'KY', ky.phienBan || 1, 'TRUOC_XOA_' + kyName(x.ten).toUpperCase()), null, ai));
+    d = await xdDoc(k); if (d.dau !== dau) return { loi: DOI };
+    const ky = KY() || {}; bs = await xdHan(huy => taiBanSao(tenBanSao(ky.ma || 'KY', ky.phienBan || 1, 'TRUOC_XOA_' + kyName(x.ten).toUpperCase()), null, ai, huy));
     if (x.dt) await nqTam(180000);
     ly = await xdChan(k); if (ly) return { loi: ly };               // tạo bản sao mất vài giây: xem lại lần nữa
-    ghi = true; const g = await xdGhi(x, dau); if (!g) return { loi: DOI };
+    const g = await xdGhi(x, dau); if (!g) return { loi: DOI };
     const con = await xdDoc(k), doiTT = g.st === 'Đã nhập xong'; daXoa = !con.n;
-    const nk = await logNK(x.sheet, `XÓA TOÀN BỘ ${d.n} ${x.ten}${d.so.length ? ` (số ${ltGomSo(d.so)})` : ''}${con.n ? `, còn sót ${con.n} dòng` : ''}${doiTT ? '; trạng thái: Đã nhập xong → Đang kiểm phiếu' : ''}`, 'Người dùng xác nhận bằng số lượng', bs.ten, ai);
+    const nk = await logNK(x.sheet, `XÓA TOÀN BỘ ${d.n} ${x.ten}${d.so.length ? ` (số ${ltGomSo(d.so)})` : ''}${con.n ? `, còn sót ${con.n} dòng` : ''}${doiTT ? '; trạng thái: Đã nhập xong → Đang kiểm phiếu' : ''}`, 'Người dùng xác nhận bằng số lượng', bs.ten, ai); nkXong = true;
     if (con.n) return { loi: `Còn ${con.n} dòng ${x.ten} chưa xóa được trong ${x.sheet}. Bản sao trước khi xóa: ${bs.ten} (Downloads).` };
     return { nk, xong: `Đã xóa ${fmtN(d.n, 0)} ${x.ten}. Bản sao trước khi xóa: ${bs.ten} – xem đã có trong thư mục Downloads chưa. Nhớ Lưu file (Ctrl+S).${nk ? ' Nhật ký chưa ghi được, add-in sẽ tự ghi lại.' : ''}` };
-  } catch (e) { console.error('xdXoa', e); return { loi: `Lỗi: ${e.message || e}${ghi ? '. Xem lại danh sách để biết đã xóa chưa.' : ' – chưa xóa gì.'}` }; }
+  } catch (e) {
+    console.error('xdXoa', e); const l = `Lỗi: ${String(e.message || e).replace(/[.\s]+$/, '')}`;
+    if (!XD_KHOA.gui) return { loi: l + ' – chưa xóa gì.' };
+    // lệnh xóa đã gửi rồi Excel mới báo lỗi: đọc lại xem còn gì, và vẫn phải có dòng nhật ký
+    const con = await xdDoc(k).catch(() => null); if (con && con.dau === dau) return { loi: l + ' – chưa xóa gì.' };
+    daXoa = !!con && !con.n; const sot = !con ? 'chưa đọc lại được số còn lại' : con.n ? `còn ${con.n} dòng` : 'đã xóa hết';
+    if (!nkXong) await logNK(x.sheet, `XÓA ${d.n} ${x.ten}, Excel báo lỗi giữa chừng: ${sot}`, String(e.message || e).slice(0, 120), bs.ten, ai).catch(o => console.warn('logNK', o));
+    return { loi: `${l}. Kết quả: ${sot}. Bản sao trước khi xóa: ${bs.ten} (Downloads).` };
+  }
   finally {
     XD_KHOA.s = null; if (x.dt) await nqTam(0, daXoa).catch(e => console.warn('nqTam', e));
     if (ai) onSheetChanged();                                       // lệnh từ cửa sổ lớn: khung bên cũng tải lại màn đang mở

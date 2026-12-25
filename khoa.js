@@ -301,16 +301,20 @@ async function duoiThat(b) {
 const MIME_X = { '.xlsm': 'application/vnd.ms-excel.sheet.macroEnabled.12', '.xlsb': 'application/vnd.ms-excel.sheet.binary.macroEnabled.12', '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
 
 /* Tải bản sao file về máy (thư mục Downloads). Bản sao mang dấu "bản lưu" trong settings
-   để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó. */
-async function taiBanSao(name, info, ai) {
+   để khi mở ra add-in biết đây là bản lưu trữ, không cho khởi tạo kỳ mới trên đó.
+   huy: {bo} – nơi gọi đã thôi chờ (xdHan) thì đặt bo = true: Excel trả lời muộn cũng không tải file, không ghi gì nữa. */
+// chỉ gỡ dấu của chính lần tạo bản sao này, không gỡ dấu của lần khác đang chạy
+const goDauBanSao = async d => { const b = sget('dhd_banluu'); if (b && d && b.ten === d.ten && b.luc === d.luc) await sset({ dhd_banluu: null }); };
+async function taiBanSao(name, info, ai, huy) {
   if (WIN) { const n = await brCall({ op: 'fn', name: 'taiBanSao', args: [name, info, S.user] }); await brPull(); return n; }
-  const k = KY() || {};
-  await sset({ dhd_banluu: Object.assign({ ten: name, luc: nowSerial(), ky: k.ma || '', goc: fileName(docUrl()) }, info || {}) });
+  const dau = Object.assign({ ten: name, luc: nowSerial(), ky: (KY() || {}).ma || '', goc: fileName(docUrl()) }, info || {}), con = () => { if (huy && huy.bo) throw new Error('Đã thôi chờ bản sao này'); };
+  if (huy) huy.dau = dau;
+  await sset({ dhd_banluu: dau });
   let bytes;
-  try { bytes = await getFileBytes(); } finally { await sset({ dhd_banluu: null }); }
+  try { con(); bytes = await getFileBytes(); } finally { await goDauBanSao(dau); }
   const dt = await duoiThat(bytes) || (/\.xls\w$/i.exec(name) || ['.xlsx'])[0]; name = name.replace(/\.xls\w$/i, '') + dt;
-  saveBlob(new Blob([bytes], { type: MIME_X[dt] }), name);
-  const ds = (k.banSao || []).concat([{ ten: name, luc: nowSerial(), boi: ai || S.user || '', size: bytes.length }]).slice(-50);
+  con(); saveBlob(new Blob([bytes], { type: MIME_X[dt] }), name);
+  const ds = ((KY() || {}).banSao || []).concat([{ ten: name, luc: nowSerial(), boi: ai || S.user || '', size: bytes.length }]).slice(-50);
   await sset({ dhd_ky: Object.assign({}, KY() || {}, { banSao: ds }) });
   return { n: bytes.length, ten: name, macro: dt !== '.xlsx' };
 }
