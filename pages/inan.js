@@ -179,6 +179,50 @@ async function inWord(t, L, datas, mode) {
 
 // ---------- Excel ----------
 const PAPER = { A4: [595.3, 841.9], A5: [419.5, 595.3], A3: [841.9, 1190.6], Letter: [612, 792], Legal: [612, 1008] };
+// Khổ giấy của phiếu biểu quyết, phiếu bầu HĐQT / BKS: chọn ở màn in, mỗi loại nhớ riêng trên máy (kho_bq, kho_hdqt, kho_bks). 'mau' = theo Page Setup của sheet mẫu, giữ nguyên bố cục
+const IN_KHO = [['mau', 'Theo sheet mẫu'], ['A4d', 'A4 đứng'], ['A4n', 'A4 ngang'], ['A5d', 'A5 đứng'], ['A5n', 'A5 ngang']];
+function inKho(loai) { const k = loai !== 'thumoi' && IN_KHO.slice(1).find(x => x[0] === inLS('kho_' + loai)); return k ? { giay: k[0].slice(0, 2), ngang: k[0][2] === 'n', ten: k[1], le: k[0][1] === '4' ? 34 : 22 } : null; }
+const inDo = document.createElement('canvas').getContext('2d');
+function inDong(t, W, z, phong, dam) {      // số dòng khi chữ tự xuống dòng trong bề rộng W (điểm)
+  inDo.font = `${dam ? 'bold ' : ''}${z}px "${phong}"`; let n = 0;
+  t.split('\n').forEach(d => { let x = 0; n++; d.split(' ').forEach(c => { const l = inDo.measureText(c + ' ').width * 1.05; if (x && x + l > W) { n++; x = 0; } x += l; while (x > W) { n++; x -= W; } }); });
+  return n;
+}
+// Dàn một phiếu cho vừa khít trang PW × PH: giãn cột hết bề ngang, tính lại số dòng chữ, lấy tỷ lệ in lớn nhất mà vẫn đủ chiều cao, rồi chia chỗ thừa cho các dòng.
+// o: ô có chữ {i,j,h,w,z,phong,dam,wr,nd,co,L}, co = tự thu nhỏ chữ, it = cao ít nhất trên giấy · ma: ô mã {i,j,h,w,cao,rong}, cỡ tối thiểu trên giấy · cw, rh: cỡ cột, dòng của mẫu (0 = đang ẩn, giữ ẩn)
+function inCanh(o, ma, cw, rh, PW, PH) {
+  const tong = a => a.reduce((x, y) => x + y, 0), bw = tong(cw), H = rh.length, chu = new Set(), nd = new Set(), cot = new Set(), ky = rh.map(() => 0);
+  [...o, ...ma].forEach(x => { for (let i = x.i; i < x.i + x.h; i++) if (rh[i]) { chu.add(i); if (x.nd) nd.add(i); } if (x.nd && x.wr) for (let j = x.j; j < x.j + x.w; j++) cot.add(j); });
+  for (let i = 0; i < H;) {      // khoảng trống cuối phiếu, hoặc khoảng trống lớn giữa hai dòng chữ, là chỗ ký: ít nhất 1,6 cm trên giấy
+    if (chu.has(i)) { i++; continue; }
+    const L = []; while (i < H && !chu.has(i)) { if (rh[i]) L.push(i); i++; }
+    if (i === H || tong(L.map(k => rh[k])) >= 40) L.forEach(k => { ky[k] = L.length; });
+  }
+  const rong = (x, c, s) => tong(c.slice(x.j, x.j + x.w)) * PW / s / bw, dong = (x, c, s) => Math.max(1, ...x.L.map(t => inDong(t, rong(x, c, s) - 6, x.z, x.phong, x.dam)));
+  const can = (c, s) => {
+    const m = rh.map((v, i) => !v || chu.has(i) ? 0 : ky[i] ? Math.max(6, 45 / s / ky[i]) : 6);
+    const dat = (x, v) => { const L = []; for (let i = x.i; i < x.i + x.h; i++) if (rh[i]) L.push(i); L.forEach(i => { m[i] = Math.max(m[i], v / L.length); }); };
+    o.forEach(x => dat(x, Math.max((x.wr ? dong(x, c, s) : 1) * x.z * 1.3 + (x.nd ? 5 : 2), (x.it || 0) / s))); ma.forEach(x => dat(x, (x.cao || 48) / s)); return m;
+  };
+  const vua = (m, s) => tong(m) <= PH / s && m.every(v => v <= 400), nc = tong(cw.filter((_, j) => cot.has(j)));      // Excel không cho dòng cao quá 409 điểm
+  // ô không tự xuống dòng: bề rộng chữ thật cộng lề ô
+  const can1 = o.filter(x => !x.wr && !x.co).map(x => { inDo.font = `${x.dam ? 'bold ' : ''}${x.z}px "${x.phong}"`; return [x, Math.max(...x.L.map(t => Math.max(...t.split('\n').map(d => inDo.measureText(d).width)))) * 1.05 + 6]; });
+  let tot = null;
+  for (const n of nc && nc < bw ? [1, 1.06, 1.12, 1.18] : [1]) {      // thử nới cột nội dung, lấy ở các cột khác: chỉ dùng khi chữ to hơn hoặc bớt được dòng mà không làm chật ô khác
+    const f = nc < bw ? (bw - nc * n) / (bw - nc) : 1, c = cw.map((v, j) => v * (cot.has(j) ? n : f)); if (f < .75) break;
+    let s = Math.min(1, PW / bw), m = can(c, s); while (!vua(m, s) && s > .35) { s -= .01; m = can(c, s); }
+    if (!vua(m, s)) continue;
+    const cao = Math.max(0, ...[...nd].map(i => m[i]));
+    if (tot && (s < tot.s - .001 || (s < tot.s + .001 && cao > tot.cao - 1) || o.some(x => x.wr && !x.nd && dong(x, c, s) > dong(x, cw, tot.s1)) || can1.some(([x, r]) => rong(x, c, s) < Math.min(r, rong(x, cw, tot.s1)) - .01) || ma.some(x => x.w && rong(x, c, s) * s < (x.rong || 48)))) continue;
+    tot = { s, m, c, cao, s1: tot ? tot.s1 : s };      // s1: tỷ lệ khi chưa nới cột
+  }
+  if (!tot) throw new Error('nội dung quá dài, không đủ chỗ trên một trang của khổ giấy này.');
+  let { s, m, c, cao } = tot;
+  { const m2 = m.map((v, i) => nd.has(i) ? cao : v); if (tong(m2) <= PH / s) m = m2; }      // còn chỗ thì các dòng nội dung cao bằng nhau trước đã
+  const thieu = m.map((v, i) => nd.has(i) ? 0 : Math.max(0, rh[i] - v)), t = tong(thieu), f = t ? Math.min(1, (PH / s - tong(m)) / t) : 0; m = m.map((v, i) => v + thieu[i] * f);
+  const du = PH / s - tong(m); if (nd.size && du > 0) m = m.map((v, i) => nd.has(i) ? v + Math.min(du / nd.size, v * .5) : v);
+  return { cw: c.map(v => v * PW / s / bw), rh: m.map(v => Math.min(400, Math.floor(v / .75) * .75)) };      // Excel làm tròn chiều cao dòng theo 0,75 điểm
+}
 function inFill(f, D, R, miss) {
   const m1 = /^\s*\{([a-z0-9_]+)\}\s*$/i.exec(f);
   if (m1 && R && typeof R[m1[1]] === 'number') return R[m1[1]];
@@ -197,7 +241,7 @@ async function inMerges(ctx, blk) {
 // ghi dạng chữ (dấu ' ở đầu) để Excel không đổi mã 15 số thành 2,3E+14, mất số 0 đầu hay đổi ngày
 const inChu = v => typeof v === 'string' && v !== '' ? "'" + v : v;
 async function inExcel(sheetName, datas, raws, opt = {}) {
-  const N = datas.length, miss = new Set(); let nho = '';
+  const N = datas.length, miss = new Set(), kho = opt.kho || null; let nho = '';
   await Excel.run(async ctx => {
     const wb = ctx.workbook, src = wb.worksheets.getItem(sheetName);
     const pa = src.pageLayout.getPrintAreaOrNullObject(); pa.load('address');
@@ -206,7 +250,8 @@ async function inExcel(sheetName, datas, raws, opt = {}) {
     await ctx.sync();
     let a = (!pa.isNullObject && pa.address) ? pa.address : ur.address;
     a = String(a).split(',')[0].replace(/^.*!/, '').replace(/\$/g, '');
-    const blk = src.getRange(a); blk.load('rowIndex,rowCount,columnIndex,columnCount,formulas');
+    const blk = src.getRange(a); blk.load('rowIndex,rowCount,columnIndex,columnCount,formulas' + (kho ? ',text' : ''));
+    const hf = kho && apiOk('ExcelApi', '1.9') ? src.pageLayout.headersFooters.defaultForAllPages : null; if (hf) hf.load('leftHeader,centerHeader,rightHeader,leftFooter,centerFooter,rightFooter');
     await ctx.sync();
     const r0 = blk.rowIndex, c0 = blk.columnIndex, h = blk.rowCount, w = blk.columnCount;
     const ph = [];
@@ -220,30 +265,63 @@ async function inExcel(sheetName, datas, raws, opt = {}) {
     });
     // ô chỉ chứa {qr} / {ma_vach} → chèn ảnh vừa ô (hoặc vùng ô gộp)
     const anh = ph.map(([i, j, f]) => ({ i, j, m: /^\s*\{(qr|ma_vach)\}\s*$/i.exec(f) })).filter(x => x.m);
+    const mg = anh.length || kho ? await inMerges(ctx, blk) : null;
     if (anh.length) {
-      const mg = await inMerges(ctx, blk);
-      anh.forEach(x => { const g = mg && mg.find(y => y.r === r0 + x.i && y.c === c0 + x.j); x.g = src.getRangeByIndexes(r0 + x.i, c0 + x.j, g ? g.h : 1, g ? g.w : 1); x.g.load('left,top,width,height'); });
+      anh.forEach(x => { const g = mg && mg.find(y => y.r === r0 + x.i && y.c === c0 + x.j); x.h = g ? g.h : 1; x.w = g ? g.w : 1; x.g = src.getRangeByIndexes(r0 + x.i, c0 + x.j, x.h, x.w); x.g.load('left,top,width,height'); });
       blk.load('height'); await ctx.sync();
       anh.forEach(x => { x.p = { l: num(x.g.left), t: num(x.g.top), w: num(x.g.width), h: num(x.g.height) }; const qr = /qr/i.test(x.m[1]);
         if (!mg) { x.p.w = Math.max(x.p.w, qr ? 60 : 140); x.p.h = Math.max(x.p.h, qr ? 60 : 35); }      // không biết ô gộp: giữ cỡ tối thiểu quét được
-        if (qr ? Math.min(x.p.w, x.p.h) < 42 : x.p.w < 110) nho = ` Ô {${x.m[1]}} trong sheet mẫu hơi nhỏ, máy quét có thể không đọc được – gộp thêm ô hoặc tăng chiều cao dòng.`; });
+        if (kho ? false : qr ? Math.min(x.p.w, x.p.h) < 42 : x.p.w < 110) nho = ` Ô {${x.m[1]}} trong sheet mẫu hơi nhỏ, máy quét có thể không đọc được – gộp thêm ô hoặc tăng chiều cao dòng.`; });
     }
+    if (kho && !mg) throw new Error('Excel này không cho biết các ô gộp nên không tính được khổ giấy. Chọn "Theo sheet mẫu".');
     const laAnh = new Set(anh.map(x => x.i + ',' + x.j));
     const rh = [], cw = [];
     for (let i = 0; i < h; i++) { const x = src.getRangeByIndexes(r0 + i, 0, 1, 1).format; x.load('rowHeight'); rh.push(x); }
     for (let j = 0; j < w; j++) { const x = src.getRangeByIndexes(0, c0 + j, 1, 1).format; x.load('columnWidth'); cw.push(x); }
+    const oc = [];                          // ô có chữ trong mẫu, kèm phông và cỡ chữ: để tính lại bố cục theo khổ giấy
+    if (kho) blk.formulas.forEach((row, i) => row.forEach((f, j) => {
+      if (f === '' || laAnh.has(i + ',' + j)) return;
+      const g = mg.find(y => y.r === r0 + i && y.c === c0 + j);
+      const ft = src.getRangeByIndexes(r0 + i, c0 + j, 1, 1).format, fo = ft.font; ft.load('wrapText,shrinkToFit'); fo.load('size,name,bold'); oc.push({ i, j, h: g ? g.h : 1, w: g ? g.w : 1, f: String(String(f).startsWith('=') ? blk.text[i][j] : f), ft, fo });      // ô công thức: đo theo chữ đang hiện
+    }));
     const old = wb.worksheets.getItemOrNullObject(IN_SHEET); old.load('name');
     await ctx.sync();
+    let CW = cw.map(x => num(x.columnWidth)), RH = rh.map(x => num(x.rowHeight));
+    { const an = new Set(); ph.forEach(([i, , f]) => { const m = /\{(tt|uv)_(\d+)_(?:noi_dung|ten)\}/i.exec(f); if (m && !RH[i] && +m[2] <= num(datas[0][m[1].toLowerCase() === 'tt' ? 'so_to_trinh' : 'so_uv'])) an.add(r0 + i + 1); }); if (an.size) throw new Error(`CHƯA IN: sheet mẫu "${sheetName}" đang ẩn dòng ${[...an].join(', ')} có nội dung phải in. Bỏ ẩn các dòng đó rồi in lại.`); }
+    const pl = src.pageLayout, P = PAPER[kho ? kho.giay : pl.paperSize] || PAPER.A4, land = kho ? kho.ngang : String(pl.orientation).toLowerCase() === 'landscape';
+    // lề theo khổ; riêng lề trên / dưới giữ theo mẫu khi mẫu có Header / Footer (logo) hoặc cố ý chừa rộng
+    const giu = (x, v) => num(v) > 60 || (hf && ['left', 'center', 'right'].some(k => typeof hf[k + x] === 'string' && hf[k + x])) ? Math.max(kho.le, num(v)) : kho.le;
+    const lt = kho ? giu('Header', pl.topMargin) : num(pl.topMargin), lb = kho ? giu('Footer', pl.bottomMargin) : num(pl.bottomMargin), goi = kho && kho.giay === 'A4' && !kho.ngang ? (num(datas[0].so_to_trinh) ? 'rút gọn nội dung tờ trình hoặc sửa sheet mẫu' : 'sửa sheet mẫu cho gọn hơn') : 'chọn khổ lớn hơn hoặc khổ đứng';
+    const PW = (land ? P[1] : P[0]) - (kho ? 2 * kho.le : num(pl.leftMargin) + num(pl.rightMargin)), PH = (land ? P[0] : P[1]) - lt - lb;
+    let chu = 99;
+    if (kho) {
+      const O = oc.map(x => { const nd = /\{(tt|uv)_\d+_/.test(x.f), wr = x.ft.wrapText === true, z = typeof x.fo.size === 'number' && x.fo.size || 12; if (nd) chu = Math.min(chu, z); return { ...x, nd, wr, z, it: /\{uv_\d+_/.test(x.f) ? 14 : 0, phong: typeof x.fo.name === 'string' && x.fo.name || 'Times New Roman', dam: x.fo.bold === true, co: x.ft.shrinkToFit === true, L: [...new Set(datas.map(D => inFill(x.f, D, null, new Set())))] }; });
+      let c; try { c = inCanh(O, anh.map(x => ({ i: x.i, j: x.j, h: x.h, w: x.w, ...(/qr/i.test(x.m[1]) ? { cao: 48, rong: 48 } : { cao: 28, rong: 125 }) })), CW, RH, PW * .91, PH * .95); } catch (e) { throw new Error('CHƯA IN: ' + e.message + ' Hãy ' + goi + '.'); }
+      CW = c.cw; RH = c.rh;
+    }
+    let out = null; const moKhoa = async () => { out.protection.load('protected'); await ctx.sync(); if (out.protection.protected) { out.protection.unprotect(''); await ctx.sync(); } };
+    if (kho) {      // đặt khổ giấy trên bản chép trước: máy in không có khổ này thì bỏ bản chép, đợt phiếu dựng trước còn nguyên
+      out = src.copy('End'); await moKhoa(); let dat = false;
+      try {
+        const q = out.pageLayout; q.paperSize = kho.giay; q.orientation = land ? 'Landscape' : 'Portrait'; q.centerHorizontally = true; q.leftMargin = q.rightMargin = kho.le; q.topMargin = lt; q.bottomMargin = lb;
+        await ctx.sync(); q.load('paperSize,orientation'); await ctx.sync(); dat = String(q.paperSize).toLowerCase() === kho.giay.toLowerCase() && String(q.orientation).toLowerCase() === (land ? 'landscape' : 'portrait');
+      } catch (e) { console.warn('inKho', e); }
+      if (!dat) { out.delete(); await ctx.sync(); throw new Error(`CHƯA IN: Excel không đặt được khổ ${kho.ten}. Máy in mặc định có thể không có khổ này: đổi máy in mặc định hoặc chọn khổ khác.`); }
+    }
     if (!old.isNullObject) { old.delete(); await ctx.sync(); }
-    const out = src.copy('End'); out.name = IN_SHEET;
-    out.protection.load('protected'); await ctx.sync();
-    if (out.protection.protected) { out.protection.unprotect(''); await ctx.sync(); }
+    if (kho) { out.name = IN_SHEET; await ctx.sync(); } else { out = src.copy('End'); out.name = IN_SHEET; await moKhoa(); }
     try { out.horizontalPageBreaks.removePageBreaks(); } catch (e) { }
     const sBlk = src.getRange(a);
+    if (kho) {
+      const c1 = CW.map((v, j) => { const x = out.getRangeByIndexes(0, c0 + j, 1, 1).format; x.columnWidth = v; x.load('columnWidth'); return x; }), r1 = RH.map((v, i) => { const x = out.getRangeByIndexes(r0 + i, 0, 1, 1).format; x.rowHeight = v; x.load('rowHeight'); return x; });
+      anh.forEach(x => { x.g = out.getRangeByIndexes(r0 + x.i, c0 + x.j, x.h, x.w); x.g.load('left,top,width,height'); }); await ctx.sync();
+      CW = c1.map(x => num(x.columnWidth)); RH = r1.map(x => num(x.rowHeight));      // cỡ thật sau khi Excel làm tròn
+      anh.forEach(x => { x.p = { l: num(x.g.left), t: num(x.g.top), w: num(x.g.width), h: num(x.g.height) }; });
+    }
     for (let k = 1; k < N; k++) {
       const top = r0 + k * h;
       out.getRangeByIndexes(top, c0, h, w).copyFrom(sBlk, 'All', false, false);
-      for (let i = 0; i < h; i++) out.getRangeByIndexes(top + i, 0, 1, 1).format.rowHeight = rh[i].rowHeight;
+      for (let i = 0; i < h; i++) out.getRangeByIndexes(top + i, 0, 1, 1).format.rowHeight = RH[i];
       out.horizontalPageBreaks.add(out.getRangeByIndexes(top, c0, 1, 1));
       if (k % 40 === 0) await ctx.sync();
     }
@@ -274,11 +352,13 @@ async function inExcel(sheetName, datas, raws, opt = {}) {
     await ctx.sync();
     // vùng in + tỷ lệ để mỗi khối phiếu vừa đúng 1 trang (Excel bỏ qua ngắt trang khi dùng "Fit to page"; chừa 9%/5% vì khi in, cột/dòng rộng hơn số đo)
     out.pageLayout.setPrintArea(out.getRangeByIndexes(r0, c0, h * N, w));
-    const pl = src.pageLayout, P = PAPER[pl.paperSize] || PAPER.A4, land = String(pl.orientation).toLowerCase() === 'landscape';
-    const PW = (land ? P[1] : P[0]) - num(pl.leftMargin) - num(pl.rightMargin), PH = (land ? P[0] : P[1]) - num(pl.topMargin) - num(pl.bottomMargin);
-    const bw = cw.reduce((s, x) => s + num(x.columnWidth), 0), bh = rh.reduce((s, x) => s + num(x.rowHeight), 0);
+    const bw = CW.reduce((s, x) => s + x, 0), bh = RH.reduce((s, x) => s + x, 0);
     const scale = Math.max(10, Math.min(100, Math.floor(Math.min(1, bw ? PW * 0.91 / bw : 1, bh ? PH * 0.95 / bh : 1) * 100)));
     out.pageLayout.zoom = { scale };
+    if (kho) {
+      if (chu * scale / 100 < 8) nho += ` Chữ nội dung chỉ còn khoảng ${fmtN(Math.round(chu * scale / 10) / 10, 1)} điểm, hơi nhỏ: nên ${goi}.`;
+      anh.forEach(x => { const qr = /qr/i.test(x.m[1]), v = Math.min(x.p.w, x.p.h * (qr || !datas[0].ma_quet ? (qr ? 1 : 99) : mvAnh('vach', datas[0].ma_quet).ty)) * scale / 100; if (v < (qr ? 42 : 125)) nho += ` Mã {${x.m[1]}} trên giấy chỉ rộng khoảng ${fmtN(Math.round(v / 2.835) / 10, 1)} cm, máy quét có thể không đọc được: nên gộp thêm ô cho mã trong sheet mẫu hoặc ${goi}.`; });
+    }
     if (!opt.nen) { out.activate(); out.getRangeByIndexes(r0, c0, 1, 1).select(); }
     await ctx.sync();
   });
@@ -349,9 +429,9 @@ async function inNhanh(cd, loais, tu) {
       if (!x) { out.loi.push(`${L.ten}: cổ đông chưa có mã phiếu ở ${SH.DK}`); continue; }
       const n0 = (ia.get(iaKey(L.ten, x.ma)) || {}).n || 0;
       if (tu && n0) { out.bo.push(x.ma); continue; }
-      await inExcel(t.sheet, [inRecData(d, x, n0)], [x.R], { nen: 1 });
+      const { nho } = await inExcel(t.sheet, [inRecData(d, x, n0)], [x.R], { nen: 1, kho: inKho(id) }); if (inKho(id) && nho && !(inNhanh.nho = inNhanh.nho || {})[id]) { inNhanh.nho[id] = 1; out.loi.push(`Lưu ý ${L.ten} (chỉ nhắc một lần):` + nho); }
       const k = await inThang(1, 1);
-      if (k.tt === 'XONG' || k.tt === 'KHONG_RO') { try { await iaAdd(L, t.ten, [x], 1, 'In thẳng', k.tt === 'KHONG_RO' ? 'không rõ kết quả' : ''); } catch (e) { console.warn('iaAdd', e); out.loi.push('chưa ghi được sổ ' + SH.IA); } }
+      if (k.tt === 'XONG' || k.tt === 'KHONG_RO') { try { await iaAdd(L, t.ten + (inKho(id) ? ' · ' + inKho(id).ten : ''), [x], 1, 'In thẳng', k.tt === 'KHONG_RO' ? 'không rõ kết quả' : ''); } catch (e) { console.warn('iaAdd', e); out.loi.push('chưa ghi được sổ ' + SH.IA); } }
       if (k.tt === 'XONG') out.xong.push(x.ma);
       else { out.loi.push(`${x.ma}: ${inLoi(k, t, 1)}`); if (k.tt === 'KHONG_MACRO' || k.tt === 'LOI') break; }
     } catch (e) { console.error(e); out.loi.push(`${L.ten}: ${e.message || e}`); }
@@ -404,7 +484,7 @@ function inMauSpec(L, d) {
     if (bq) cells.push(B(`A${h0}`, 'Số', { b: 1, c: 1, f: 1 }), B(`B${h0}:C${h0}`, 'Nội dung biểu quyết', { b: 1, c: 1, f: 1 }), B(`D${h0}`, 'Đồng ý', { b: 1, c: 1, f: 1, wr: 1 }), B(`E${h0}`, 'Không đồng ý', { b: 1, c: 1, f: 1, wr: 1 }), B(`F${h0}`, 'Không ý kiến', { b: 1, c: 1, f: 1, wr: 1 }));
     else cells.push(B(`A${h0}`, 'STT', { b: 1, c: 1, f: 1 }), B(`B${h0}:D${h0}`, 'Họ và tên ứng viên', { b: 1, c: 1, f: 1 }), B(`E${h0}:F${h0}`, 'Số phiếu bầu', { b: 1, c: 1, f: 1 }));
     for (let i = 1; i <= n; i++) {
-      const rr = h0 + i; heights[rr] = bq ? Math.max(24, Math.ceil(String((d.lists.to_trinh[i - 1] || {}).noi_dung || '').length / 46) * 16 + 6) : 22;
+      const rr = h0 + i; heights[rr] = bq ? Math.min(400, Math.max(24, Math.ceil(String((d.lists.to_trinh[i - 1] || {}).noi_dung || '').length / 46) * 16 + 6)) : 22;
       if (bq) cells.push(B(`A${rr}`, `{tt_${i}_so}`, { c: 1 }), B(`B${rr}:C${rr}`, `{tt_${i}_noi_dung}`, { wr: 1 }), B(`D${rr}`, ''), B(`E${rr}`, ''), B(`F${rr}`, ''));
       else cells.push(B(`A${rr}`, `{uv_${i}_stt}`, { c: 1 }), B(`B${rr}:D${rr}`, `{uv_${i}_ten}`, { s: 1 }), B(`E${rr}:F${rr}`, ''));
     }
@@ -467,6 +547,7 @@ page('inan', {
           <div class="field" style="flex:2;margin:0"><label>Mẫu in</label><select id="inTpl"></select></div>
           <div class="field" style="flex:2;margin:0"><label>Cách xuất</label><select id="inMode"></select></div>
         </div>
+        <div class="field" id="inKhoO" style="margin:8px 0 0" hidden><label id="inKhoT">Khổ giấy</label><select id="inKho">${IN_KHO.map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
         <div class="row inrg" id="inDirRow" style="margin:8px 0 0"><label class="small"><input type="checkbox" id="inDir" style="width:16px;height:16px;min-height:0;padding:0;vertical-align:middle"> <b>In thẳng ra máy in</b></label><span class="small">Số bản</span><input id="inCp" type="number" min="1" max="20" value="1"></div>
         <div class="small muted" id="inHint" style="margin-top:4px"></div>
       </div>
@@ -489,6 +570,7 @@ page('inan', {
     $('inList').addEventListener('click', e => { const b = e.target.closest('[data-act="p"]'); if (!b) return; e.stopPropagation(); const x = this.d.recs.find(r => r.key === b.dataset.k); if (x) this.print([x], b); });
     $('inTpl').onchange = () => { inLS('tpl_' + this.loai, $('inTpl').value); this.renderMode(); this.renderMgr(); };
     $('inMode').onchange = () => { const t = this.tpl(); if (t) inLS('mode_' + t.kind, $('inMode').value); this.renderHint(); };
+    $('inKho').onchange = () => { inLS('kho_' + this.L().id, $('inKho').value); this.renderHint(); };
     $('inDir').checked = inLS('thang') === '1';
     $('inDir').onchange = () => { inLS('thang', $('inDir').checked ? '1' : '0'); this.renderHint(); };
     $('inMgr').addEventListener('toggle', () => { if ($('inMgr').open) this.renderMgr(); });
@@ -555,6 +637,9 @@ page('inan', {
       : `Add-in dựng sheet <b>${IN_SHEET}</b> từ sheet mẫu <b>${esc(t.sheet)}</b>: mỗi cổ đông một khối = một trang in (có ngắt trang).${$('inDir').checked ? '' : ' Xong bấm <b>Ctrl+P</b>.'} Logo/ảnh nên đặt ở Header của trang (Page Layout → Header) để lặp trên mọi trang.`;
     if (L.id === 'bq' && this.d.hasTTR === false) h = `<span style="color:var(--errfg)">Không đọc được sheet ${SH.TTR} – phiếu biểu quyết sẽ không có nội dung. Tạo/nhập ở "Tờ trình & kết quả" trước.</span><br>` + h;
     else if (L.id === 'bq' && this.d.hasTTR) h = (this.d.lists.so_to_trinh ? `Phiếu gồm <b>${this.d.lists.so_to_trinh} tờ trình</b> (lấy từ ${SH.TTR}).<br>` : `<span style="color:var(--errfg)">${SH.TTR} chưa có tờ trình nào (cột B trống) – nhập ở "Tờ trình & kết quả" trước.</span><br>`) + h;
+    const kho = inKho(L.id); $('inKhoO').hidden = L.id === 'thumoi'; $('inKhoT').textContent = 'Khổ giấy ' + L.ten.replace('P', 'p'); $('inKho').value = (IN_KHO.find(x => x[0] === inLS('kho_' + L.id)) || IN_KHO[0])[0]; $('inKho').disabled = t.kind !== 'excel';
+    if (L.id !== 'thumoi' && t.kind !== 'excel') h += '<br>Chọn khổ giấy chỉ dùng với mẫu Excel. Mẫu Word: đổi khổ trong chính file mẫu.';
+    else if (kho) h += `<br><b>Khổ ${kho.ten}:</b> cột, dòng và cỡ chữ tự dàn cho vừa trang, sheet mẫu không đổi. Nhớ đặt đúng giấy ${kho.giay} vào khay.`;
     $('inDirRow').style.display = t.kind === 'excel' ? '' : 'none'; $('inCp').disabled = !$('inDir').checked;
     if (t.kind === 'excel' && $('inDir').checked) h += '<br><b>In thẳng:</b> dựng xong là in ra máy in mặc định của Windows, không hỏi lại. File phải có macro in và đã bật macro (Enable Content).';
     $('inHint').innerHTML = h;
@@ -602,12 +687,12 @@ page('inan', {
     await busy(btn, recs.length > 1 ? `Đang tạo ${recs.length} phiếu…` : 'Đang tạo…', () => inXep(async () => {
       try {
         const datas = recs.map(x => inRecData(this.d, x, this.daIn(x)));
-        let done, nho0 = '';
+        const kho = t.kind === 'excel' ? inKho(L.id) : null; let done, nho0 = '';
         if (t.kind === 'word') {
           const name = await inWord(t, L, datas, mode);
           done = `Đã tạo ${name} (${recs.length} phiếu) – xem thư mục Tải về (Downloads), mở ra rồi in.`;
         } else {
-          const { miss, nho } = await inExcel(t.sheet, datas, recs.map(x => x.R)); nho0 = nho;
+          const { miss, nho } = await inExcel(t.sheet, datas, recs.map(x => x.R), { kho }); nho0 = nho;
           done = `Đã dựng sheet ${IN_SHEET}: ${recs.length} phiếu, mỗi phiếu một trang. Bấm Ctrl+P để in.` + (miss.length ? ` Biến không có dữ liệu (đã để trống): ${miss.map(k => '{' + k + '}').join(', ')}.` : '');
         }
         let loi = '', ghi = true, note = '';
@@ -620,7 +705,7 @@ page('inan', {
         }
         let so = '';
         if (ghi) {
-          try { await iaAdd(L, t.ten, recs, cp, thang ? 'In thẳng' : t.kind === 'word' ? 'File Word' : 'Sheet Excel', note); [this.ia, this.sheets] = await Promise.all([iaRead(), inSheets()]); }
+          try { await iaAdd(L, t.ten + (kho ? ' · ' + kho.ten : ''), recs, cp, thang ? 'In thẳng' : t.kind === 'word' ? 'File Word' : 'Sheet Excel', note); [this.ia, this.sheets] = await Promise.all([iaRead(), inSheets()]); }
           catch (e) { console.warn('iaAdd', e); so = ` Chưa ghi được sổ ${SH.IA}: ${e.message}`; }
           if ($('inList')) this.renderList();
         }
