@@ -119,7 +119,7 @@ async function camNhan(t, lai) {
     await write(W, [SH.CI, `A${r}:P${r}`, m => { if (norm(m[0][1]) !== o.ma || camNhap(m[0]) !== camNhap(v)) return CAM_DOI; gui = true; return ''; }]);
     const s = (await read({ v: [SH.CI, `A${r}:P${r}`] })).v[0], kt = String(s[15] || ''), xau = /^(LỖI|CẢNH)/.test(kt);
     if (norm(s[1]) !== o.ma || num(s[4]) !== 1 || [6, 8, 9, 10, 12].some(k => String(s[k]) !== '')) return camKq('warn', ai, 'Dòng này vừa được sửa ở nơi khác. Bấm nút dưới để xem lại', r);
-    CAM.n++; camKq(xau ? 'warn' : 'ok', ai, `${o.cp} CP · Trực tiếp · đã check-in${xau ? ' · ' + kt : ''}`, r);
+    CAM.n++; camKq(xau ? 'warn' : 'ok', ai, `${o.cp} CP · Trực tiếp · đã check-in${xau ? ' · ' + kt : '. Mời người tiếp theo'}`, r);
     if (!(P.data || []).some(z => z.row === r)) await P.load().catch(z => console.warn('camNhan', z));      // người ở dòng vừa mở rộng: phải có trong danh sách mới in được
     if ($('ciInA') && $('ciInA').checked && !kt.startsWith('LỖI')) P.inPhieu(r, null, true);
     onSheetChanged();                                    // tải lại danh sách sau 0,6 giây, gộp chung với tin báo của Excel nên chỉ đọc một lần
@@ -138,13 +138,13 @@ async function camMo(row) {
   P.pick(row); return '';
 }
 // ---------- hiển thị ----------
-function camBip(k) {                         // ok: một tiếng cao · warn: hai tiếng · err: một tiếng trầm dài
-  try { const a = CAM.am, t0 = a.currentTime; (k === 'ok' ? [[880, 0, .12]] : k === 'warn' ? [[520, 0, .1], [520, .18, .1]] : [[220, 0, .4]]).forEach(([f, t, d]) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.value = .15; o.connect(g).connect(a.destination); o.start(t0 + t); o.stop(t0 + t + d); }); } catch (e) { }
+function camBip(k) {                         // ok: một tiếng cao · warn: hai tiếng · err: một tiếng trầm dài. Sóng vuông, to: hội trường ồn, loa laptop nhỏ
+  try { const a = CAM.am, t0 = a.currentTime; (k === 'ok' ? [[880, 0, .18]] : k === 'warn' ? [[620, 0, .14], [620, .24, .14]] : [[330, 0, .6]]).forEach(([f, t, d]) => { const o = a.createOscillator(), g = a.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.setValueAtTime(.45, t0 + t); g.gain.setValueAtTime(.45, t0 + t + d - .02); g.gain.linearRampToValueAtTime(0, t0 + t + d); o.connect(g).connect(a.destination); o.start(t0 + t); o.stop(t0 + t + d); }); } catch (e) { }
 }
 function camKq(k, t, phu, row, im) {
   if (k !== 'cho' && !im) camBip(k); if (row) CAM.cuoi = { ma: CAM.ma, a: [k, t, phu, row] }; const e = $('camKq');
   if (!e || !CAM.s) { if (k !== 'cho') msg('Quét camera: ' + t + (phu ? ' – ' + phu : ''), k); return; }      // đã tắt camera hoặc rời màn khi lượt cuối chưa xong
-  e.className = 'camkq ' + k; e.innerHTML = `<b>${esc(t)}</b>${phu ? `<div>${esc(phu)}</div>` : ''}${row ? '<button class="btn auto mini" data-sua>Người đến là người nhận ủy quyền, hoặc cần sửa…</button>' : ''}`;
+  e.className = 'camkq ' + k; e.innerHTML = `<b>${esc(t)}</b>${phu ? `<div>${esc(phu)}</div>` : ''}${row ? '<button class="btn auto mini" data-sua>Đến theo ủy quyền? Bấm để sửa</button>' : ''}`;
   if (row) e.querySelector('[data-sua]').onclick = async () => { try { const l = await camMo(row); if (l) msg('Chưa mở được: ' + l, 'warn'); else $('ciCard').scrollIntoView({ block: 'center' }); } catch (x) { fail(x); } };
 }
 function camTT(t, c) { const e = $('camTT'); if (e && e.textContent !== t) { e.textContent = t; e.className = 'chip auto ' + (c || 'gray'); } }
