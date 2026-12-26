@@ -6,6 +6,7 @@ page('checkin', {
     el.innerHTML = `
       <div id="ciSum" class="cisum">Đang tải…</div>
       <input id="ciQ" class="search" placeholder="Quét mã thư mời, hoặc tìm: STT / họ tên (không dấu) / số ĐKSH – CCCD / SĐT / mã CĐ" autocomplete="off">
+      <div id="camBox"></div>
       <div id="ciCard" class="card" hidden>
         <div id="ciInfo"></div>
         <div class="seg" id="ciT"><button data-t="1">1 · Trực tiếp</button><button data-t="2">2 · UQ cho CĐ</button><button data-t="3">3 · UQ người ngoài</button></div>
@@ -54,7 +55,7 @@ page('checkin', {
     $('ciInT').innerHTML = T.map(x => `<label><input type="checkbox" data-l="${x.id}" ${on.includes(x.id) ? 'checked' : ''}> ${esc(x.ten.replace(/^Phiếu /, ''))}</label>`).join(' ');
     $('ciInT').onchange = () => inLS('ci_loai', this.inLoai().join() || '-');
     $('ciInA').checked = inLS('ci_tu') === '1'; $('ciInA').onchange = () => inLS('ci_tu', $('ciInA').checked ? '1' : '0');
-    this.inCho = this.inCho || 0; this.inTT(); nqVe();
+    this.inCho = this.inCho || 0; this.inTT(); nqVe(); if (typeof camVe === 'function') camVe();
     $('ciClose').onclick = () => this.resetForm();
     await capCheck();
     await this.load();

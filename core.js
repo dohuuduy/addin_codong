@@ -1,7 +1,7 @@
 /* DHD Election Control – lõi dùng chung (đọc/ghi Excel, điều hướng, tiện ích) */
 'use strict';
 
-const APP_VER = '1.36.1';
+const APP_VER = '1.37.0';
 { const f = document.getElementById('ftr'); if (f) f.textContent = 'DHD Election Control v' + APP_VER; }
 
 // Tên sheet trong file DHD_Kiem_Soat_Bau_Cu_HDQT_BKS
@@ -157,13 +157,15 @@ async function read(spec) {
 }
 // write([[sheet, 'A1:B1', [[v1, v2]]], ...]) – một lần sync
 // Ghi giá trị vào các ô nhập. Chốt an toàn (v1.17): không bao giờ ghi đè lên ô tự tính (ô đang có công thức)
-async function write(list) {
+// truoc = [sheet, vùng, f]: đọc vùng đó cùng lượt, ngay trước khi ghi; f(values) trả chuỗi lý do thì không ghi gì
+async function write(list, truoc) {
   await brKhoa();
   if (chanChotKy(list)) throw new Error('Đang chốt kỳ – chờ chốt xong, chưa ghi được.');
   if (xdKhoa(list)) throw new Error('Đang xóa số liệu của phần này – chờ xong rồi làm lại, chưa ghi được.');
   const pk = list.map(x => phanCua(x[0], x[1])).find(Boolean); if (pk) throw new Error(phanBao(pk));
   return Excel.run(async ctx => {
     const rs = list.map(([s, a]) => { const r = ctx.workbook.worksheets.getItem(s).getRange(a); r.load('formulas,address'); return r; });
+    const kt = truoc ? ctx.workbook.worksheets.getItem(truoc[0]).getRange(truoc[1]) : null; if (kt) kt.load('values');
     await ctx.sync();
     const bad = [];
     rs.forEach((r, k) => {
@@ -174,6 +176,7 @@ async function write(list) {
       }));
     });
     if (bad.length) throw new Error(`Không ghi: ${[...new Set(bad)].join(', ')} là ô tự tính (có công thức) – chỉ được sửa ô nhập.`);
+    const ly = kt ? truoc[2](kt.values) : ''; if (ly) throw new Error(ly);
     // ghi nhiều ô nhưng Excel chỉ tính lại MỘT lần (nếu không, mỗi ô ghi là một lần tính lại cả file ~0,4 giây)
     if (list.length > 1 && apiOk('ExcelApi', '1.6')) ctx.workbook.application.suspendApiCalculationUntilNextSync();
     rs.forEach((r, k) => { r.values = list[k][2]; });
@@ -390,6 +393,7 @@ async function show(id, arg, isBack) {
   if (!isBack && S.page && (S.page !== id || arg !== S.arg)) {
     HIST.push([S.page, S.arg]); if (HIST.length > 30) HIST.shift();
   }
+  if (typeof camTat === 'function') camTat();   // rời màn Check-in: tắt camera ngay, không đợi lượt quét đang xử lý
   const v = $('view'); v.innerHTML = ''; msg('');
   if (WIN) { try { await brPull(); } catch (e) { fail(e); } }
   try { await loadState(); } catch (e) { fail(e); }
@@ -464,6 +468,8 @@ function selOpts(list, cur) {
 
 // ---------------- khởi động ----------------
 Office.onReady(async () => {
+  // mạng chậm: Office báo sẵn sàng khi các file phía sau còn đang tải, chạy sớm thì cửa sổ trắng
+  if (document.readyState === 'loading') await new Promise(r => document.addEventListener('DOMContentLoaded', r, { once: true }));
   if (WIN) { try { await brInitWin(); } catch (e) { fail(e); } document.title = 'DHD Election Control – cửa sổ lớn'; }
   $('winBtn').title = WIN ? 'Đóng cửa sổ lớn (quay về taskpane)' : 'Mở cửa sổ lớn – giao diện dạng phần mềm';
   $('winBtn').textContent = WIN ? '✕' : '⧉';
