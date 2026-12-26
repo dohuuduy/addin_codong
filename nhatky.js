@@ -97,7 +97,7 @@ const nkDoi = ds => ds.filter(([, a, b]) => String(a == null ? '' : a) !== Strin
 const NK_PHIEU = [SH.CI, SH.DK, SH.KPH, SH.KPB, SH.BLH, SH.BLB, SH.KBQ];      // nhập mới ở đây đã có giờ + người trên chính dòng đó → chỉ ghi khi sửa / xóa
 const NK_KHOA = s => s === SH.CI ? 'E' : 'B';                    // ô cho biết dòng đó đã check-in / đã có phiếu
 const NK_KIN = { [SH.CD]: /^[JKL]\d/, [SH.CI]: /^K\d/ };         // CCCD, SĐT, địa chỉ
-const NK_NGAY = { [SH.TT]: /^B(5|4[67])$/, [SH.BC]: /^C6$/, [SH.CI]: /^N\d/, [SH.UV]: /^K\d/ };
+const NK_NGAY = { [SH.TT]: /^B(5|4[67]|79|8[014])$/, [SH.BC]: /^C6$/, [SH.CI]: /^N\d/, [SH.UV]: /^K\d/ };
 async function nkTheoDoi() {
   if (WIN || NKS.bat || !apiOk('ExcelApi', '1.14')) return;       // cần triggerSource (1.14) để không ghi trùng việc do add-in làm
   await Excel.run(async ctx => {
@@ -148,7 +148,7 @@ async function nkMoTa(ds) {
   const ids = [...new Set(ds.map(x => x.id))];
   const { ten, nhan } = await Excel.run(async ctx => {
     const o = ids.map(id => { const w = ctx.workbook.worksheets.getItemOrNullObject(id); w.load('name'); return w; });
-    const a = ctx.workbook.worksheets.getItem(SH.TT).getRange('A1:A66'); a.load('values'); await ctx.sync();
+    const a = ctx.workbook.worksheets.getItem(SH.TT).getRange('A1:A84'); a.load('values'); await ctx.sync();
     return { ten: Object.fromEntries(ids.map((id, i) => [id, o[i].isNullObject ? '' : o[i].name])), nhan: a.values.map(v => String(v[0])) };
   });
   const out = [], dien = await nkDienThem(ds, ten);

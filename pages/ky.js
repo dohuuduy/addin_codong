@@ -94,6 +94,7 @@ page('ky', {
           <li>Loại nghị quyết, tỷ lệ thông qua, cách so sánh ( &gt; / ≥ ), cách tính tỷ lệ, cách tính phiếu trống và phần còn lại của tờ trình</li>
           <li>Tiêu chí phiếu bầu, ngưỡng trúng cử, cách bầu lại, cách chia đều phiếu</li>
           <li>Tên công ty, số cổ phiếu, cổ phiếu quỹ, địa điểm, nhiệm kỳ, số ghế (nếu có bầu) – xem lại ở Thiết lập</li>
+          <li>Thông tin in trên thư mời – có ngày họp mới thì phải xem lại</li>
           <li>Mọi công thức, mẫu Word / Excel, và kết quả các kỳ trước (17_LUU_TRU_KY)</li>
         </ul>
         <b class="small">Sẽ xóa</b>

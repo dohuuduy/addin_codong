@@ -18,25 +18,80 @@ SH.IA = '18_IN_AN';                       // sổ theo dõi in (add-in tự tạ
 const inLS = (k, v) => { try { if (v === undefined) return localStorage.getItem('dhd_in_' + k); localStorage.setItem('dhd_in_' + k, v); } catch (e) { return null; } };
 
 const inMaCD = ma => { const t = norm(ma).toUpperCase().replace(/[^\x21-\x7e]/g, ''); return t ? 'CD-' + t : ''; };
-// ---------- thông tin in trên thư mời + giấy ủy quyền (lưu trong file, khóa dhd_thumoi) ----------
+// ---------- thông tin in trên thư mời + giấy ủy quyền (lưu ở 01_THONG_TIN dòng 68–84; bản cũ lưu ẩn ở khóa dhd_thumoi) ----------
 // [khóa, nhãn, gợi ý, bắt buộc, theo từng lần họp]; đổi ngày họp ở 01_THONG_TIN thì các mục theo lần họp phải xác nhận lại
 const TM_O = [
   ['loai_hop', 'Loại đại hội', 'thường niên hoặc bất thường', 1, 0], ['tru_so', 'Địa chỉ trụ sở chính', '', 1, 0], ['ma_dn', 'Mã số doanh nghiệp', '', 1, 0],
   ['dien_thoai', 'Điện thoại liên hệ', '', 0, 0], ['email', 'Email', '', 0, 0], ['website', 'Website công ty', '', 0, 0],
   ['chu_tich', 'Chủ tịch HĐQT ký thư mời', '', 1, 0], ['nhan_uq', 'Người của HĐQT nhận ủy quyền', 'VD: Ông/Bà … – Chủ tịch HĐQT. Để trống thì không in dòng này', 0, 0],
-  ['gio_hop', 'Giờ họp', 'VD: 08 giờ 00', 1, 1], ['gio_don', 'Giờ đón khách', 'VD: 07 giờ 00', 0, 1], ['ngay_chot', 'Ngày chốt danh sách cổ đông', 'VD: 05/03/2027. Không quá 10 ngày trước ngày gửi thư mời', 1, 1],
-  ['han_xac_nhan', 'Hạn xác nhận, gửi giấy ủy quyền', 'VD: 16 giờ 00 ngày 31/03/2027', 1, 1], ['ngay_thu', 'Ngày ký thư mời', 'VD: 12/03/2027. Thư gửi chậm nhất 21 ngày trước ngày họp', 1, 1],
+  ['gio_hop', 'Giờ họp', 'VD: 08 giờ 00', 1, 1], ['gio_don', 'Giờ đón khách', 'VD: 07 giờ 00', 0, 1], ['ngay_chot', 'Ngày chốt danh sách cổ đông', 'Không quá 10 ngày trước ngày gửi thư mời', 1, 1, 'date'],
+  ['han_xac_nhan', 'Hạn xác nhận, gửi giấy ủy quyền', 'Chọn cả ngày và giờ', 1, 1, 'datetime-local'], ['ngay_thu', 'Ngày ký thư mời', 'Thư gửi chậm nhất 21 ngày trước ngày họp', 1, 1, 'date'],
   ['duong_dan', 'Đường dẫn xem và tải tài liệu họp', 'Địa chỉ trang có đủ chương trình, tài liệu, phiếu biểu quyết, dự thảo nghị quyết. Nên dưới 100 ký tự để mẫu Excel không bị cắt', 1, 1],
   ['noi_dung_hop', 'Nội dung họp (mỗi ý một dòng, tối đa 6 dòng)', '', 1, 1]
 ];
+// ô chọn bằng lịch: file vẫn lưu chữ như cũ ("05/03/2027", "16 giờ 00 ngày 31/03/2027") để mẫu in không đổi
+const tmLich = (s, t) => {               // chữ đã lưu → giá trị cho ô lịch; không đọc được thì ''
+  const m = String(s || '').trim().match(t === 'date' ? /^()()(\d{1,2})\/(\d{1,2})\/(\d{4})$/ : /^(\d{1,2})\s*(?:giờ|h|:)\s*(\d{2})?\s*(?:phút)?,?\s*(?:ngày)?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})$/i);
+  if (!m) { const n = t === 'date' ? '' : tmLich(s, 'date'); return n && n + 'T00:00'; }      // hạn chỉ có ngày
+  const [g, p, d, th, n] = [m[1], m[2], m[3], m[4], m[5]].map(x => +(x || 0)), k = new Date(Date.UTC(n, th - 1, d));
+  if (k.getUTCDate() !== d || k.getUTCMonth() !== th - 1 || g > 23 || p > 59) return '';
+  return `${n}-${pad2(th)}-${pad2(d)}` + (t === 'date' ? '' : `T${pad2(g)}:${pad2(p)}`);
+};
+const tmChu = v => { const [d, h] = v.split('T'), a = d.split('-').reverse().join('/'); return h && h !== '00:00' ? `${h.slice(0, 2)} giờ ${h.slice(3, 5)} ngày ${a}` : a; };
 const TM_ND = '- Báo cáo của HĐQT, Ban Tổng Giám đốc, Ban kiểm soát;\n- Báo cáo tài chính đã kiểm toán;\n- Kế hoạch sản xuất kinh doanh;\n- Phân phối lợi nhuận, cổ tức; thù lao HĐQT, BKS;\n- Các nội dung khác thuộc thẩm quyền ĐHĐCĐ.';
-const tmDoc = () => Object.assign({ loai_hop: 'thường niên', noi_dung_hop: TM_ND }, sget('dhd_thumoi') || {});
-const tmCu = d5 => { const o = sget('dhd_thumoi'); return !!o && Math.floor(num(o.ngay)) !== Math.floor(num(d5)); };      // đã nhập cho ngày họp khác
-const tmThieu = d5 => { const o = tmDoc(), cu = !sget('dhd_thumoi') || tmCu(d5); return TM_O.filter(x => x[3] && (cu && x[4] || !String(o[x[0]] || '').trim())).map(x => x[1]); };
+// Khối ở 01_THONG_TIN: dòng 68 tiêu đề, 69–83 theo thứ tự TM_O, 84 = ngày họp lúc bấm Lưu. Ngày là ngày thật của Excel, còn lại là chữ
+const TM_R = 68, TM_CUOI = TM_R + TM_O.length + 1, TM_HEAD = 'THÔNG TIN IN TRÊN THƯ MỜI', TM_CHUA = 'Chưa có ngày họp';
+let TMS = null;                          // nội dung khối, đọc lại mỗi lần inData('thumoi'); null = file chưa có khối
+const tmO = (s, t) => t ? inputToSerial(tmLich(s, t)) || (s ? "'" + s : '') : String(s || '');         // chữ → giá trị ghi vào ô; chữ không đọc được thành ngày thì có dấu ' để Excel không tự đoán
+function tmTu(v, t, k) {                 // giá trị trong ô → chữ in; gõ nhầm trên sheet (năm vô lý, chỉ có giờ, ô lỗi) thì coi như chưa nhập
+  if (t && isNum(v)) { if (v < 36526 || v >= 73416) return ''; return tmChu(t === 'date' ? serialToInputDate(v) : serialToInputDT(v)); }
+  if (/^gio_/.test(k) && isNum(v)) { if (!(v % 1)) return ''; const p = Math.round(v % 1 * 1440); return `${pad2(Math.floor(p / 60) % 24)} giờ ${pad2(p % 60)}`; }
+  const s = String(v == null ? '' : v).replace(/\r/g, '').trim(); return /^#(N\/A|REF!|VALUE!|NAME\?|DIV\/0!|NUM!|NULL!)$/.test(s) ? '' : !t ? s : tmLich(s, t) ? tmChu(tmLich(s, t)) : s.replace(/^'/, '');
+}
+function tmNhan(rows) {                  // rows = A68:B84
+  if (!rows || !String(rows[0][0]).startsWith(TM_HEAD)) return null;
+  const o = {}; TM_O.forEach((x, i) => { o[x[0]] = tmTu(rows[i + 1][1], x[5], x[0]); });
+  const n = rows[TM_CUOI - TM_R][1]; o.ngay = n === '' || n == null ? null : num(n); return o;
+}
+const tmCot = o => [...TM_O.map(x => [tmO(o[x[0]], x[5])]), [o.ngay == null ? '' : num(o.ngay) || TM_CHUA]];
+// Thêm khối vào 01_THONG_TIN nếu chưa có, chuyển thông tin đang lưu ẩn trong file sang
+async function ensureTmRows() {
+  if (ensureTmRows.done || S.locked || khoaDo() || dangChotKy() || (KHOA() && KHOA().on)) return false;
+  let khac = ''; const cu = sget('dhd_thumoi'), them = await Excel.run(async ctx => {
+    const ws = ctx.workbook.worksheets.getItem(SH.TT), a = ws.getRange(`A${TM_R}:C${TM_CUOI}`);
+    a.load('values,formulas'); ws.protection.load('protected,options'); await ctx.sync();
+    if (String(a.values[0][0]).startsWith(TM_HEAD)) { const co = tmNhan(a.values); if (cu) khac = nkDoi(TM_O.map(x => [x[1], cu[x[0]] || '', co[x[0]] || ''])); return false; }
+    if (a.formulas.some(r => r.some(v => v !== ''))) throw new Error(`Dòng ${TM_R}–${TM_CUOI} của 01_THONG_TIN đang có dữ liệu – chưa thêm được khu thông tin thư mời.`);
+    const prot = ws.protection.protected, opts = prot ? JSON.parse(JSON.stringify(ws.protection.options)) : null;
+    if (prot) { ws.protection.unprotect(''); await ctx.sync(); }
+    try {
+      const b = ws.getRange(`B${TM_R + 1}:B${TM_CUOI}`), dau = tmCot(Object.assign({ ngay: null }, tmDoc()));
+      b.numberFormat = [...TM_O.map(x => [x[5] === 'date' ? 'dd/mm/yyyy' : x[5] ? 'hh" giờ "mm" ngày "dd/mm/yyyy' : '@']), ['dd/mm/yyyy']];      // chữ (@): giữ số 0 đầu, "- …" không bị hiểu là công thức
+      await ctx.sync();
+      a.values = [[TM_HEAD, '', 'Nhập ở đây hoặc ở màn In thư mời & phiếu của add-in'], ...TM_O.map((x, i) => [x[1] + (x[3] ? ' *' : ''), dau[i][0], x[2]]),
+        ['Đã xem lại cho ngày họp', dau[TM_O.length][0], 'Add-in tự ghi khi bấm Lưu ở màn In thư mời & phiếu. Đổi ngày họp thì phải xem lại và bấm Lưu lần nữa']];
+      const h = ws.getRange(`A${TM_R}:C${TM_R}`); h.format.font.bold = true; h.format.fill.color = '#D9E1F2'; h.format.font.color = '#17365D';
+      const k = ws.getRange(`A${TM_R + 1}:C${TM_CUOI}`); keLuoi(k); ws.getRange(`A${TM_R}:C${TM_CUOI}`).format.font.name = 'Arial'; ws.getRange(`A${TM_R}:C${TM_CUOI}`).format.font.size = 10; k.format.wrapText = true; k.format.verticalAlignment = 'Center';
+      b.format.protection.locked = false; b.format.fill.color = '#FFF2CC'; b.format.horizontalAlignment = 'Left';
+      const g = ws.getRange(`C${TM_R + 1}:C${TM_CUOI}`); g.format.font.color = '#7F7F7F'; g.format.font.italic = true;
+      k.format.autofitRows(); await ctx.sync();
+    } finally { if (prot) { ws.protection.protect(opts); await ctx.sync(); } }
+    return true;
+  });
+  ensureTmRows.done = true;
+  if (khac) await logNK('01_THONG_TIN', 'Bỏ thông tin thư mời lưu ẩn từ bản cũ, giữ nội dung trên sheet. Khác nhau (ẩn → sheet): ' + khac, 'Cập nhật add-in v' + APP_VER);
+  if (cu) await sset({ dhd_thumoi: null });                  // từ đây sheet là nơi lưu duy nhất
+  if (them) await logNK(`01_THONG_TIN!A${TM_R}:C${TM_CUOI}`, 'Thêm khu thông tin in trên thư mời' + (cu ? ', chuyển nội dung đã nhập trước đây sang' : ''), 'Cập nhật add-in v' + APP_VER);
+  return them;
+}
+const tmDoc = () => Object.assign({ loai_hop: 'thường niên', noi_dung_hop: TM_ND }, TMS || sget('dhd_thumoi') || {});
+const tmNgay = () => { const o = TMS || sget('dhd_thumoi'); return !o || o.ngay == null ? null : Math.floor(num(o.ngay)); };     // null = chưa bấm Lưu lần nào
+const tmCu = d5 => { const n = tmNgay(); return n !== null && n !== Math.floor(num(d5)); };      // đã nhập cho ngày họp khác
+const tmThieu = d5 => { const o = tmDoc(), cu = tmNgay() === null || tmCu(d5); return TM_O.filter(x => x[3] && (cu && x[4] || !String(o[x[0]] || '').trim())).map(x => x[1]); };
 // số dòng nội dung họp khi in (cột in chứa khoảng 52 ký tự)
 const tmDong = s => String(s || '').split('\n').reduce((n, x) => n + Math.max(1, Math.ceil(x.length / 52)), 0);
 function tmBien(d5) {
-  const o = tmDoc(), cu = !sget('dhd_thumoi') || tmCu(d5), V = {};
+  const o = tmDoc(), cu = tmNgay() === null || tmCu(d5), V = {};
   TM_O.forEach(([k, , , bb, ky]) => { const v = cu && ky ? '' : String(o[k] || '').trim(); V[k] = v || (bb ? '....................' : ''); });
   V.loai_hop = V.loai_hop.toLowerCase(); V.loai_hop_hoa = V.loai_hop.toUpperCase();
   V.lien_he = [['Điện thoại', V.dien_thoai], ['Email', V.email], ['Website', V.website]].filter(x => x[1]).map(x => x.join(': ')).join(' · ');
@@ -48,8 +103,8 @@ function tmBien(d5) {
 // ---------- dữ liệu ----------
 async function inData(loai) {
   const q = { tt: [SH.TT, 'A4:B18'], uv: [SH.UV, 'A5:F44'] };
-  if (loai === 'thumoi') q.cd = [SH.CD, `A5:M${R(SH.CD)}`]; else q.dk = [SH.DK, `A6:O${R(SH.DK)}`];
-  const r = await read(q);
+  if (loai === 'thumoi') { q.cd = [SH.CD, `A5:M${R(SH.CD)}`]; q.tm = [SH.TT, `A${TM_R}:B${TM_CUOI}`]; } else q.dk = [SH.DK, `A6:O${R(SH.DK)}`];
+  const r = await read(q); if (loai === 'thumoi') TMS = tmNhan(r.tm);
   let hasTTR = null;                    // null = không cần; true/false = có/không đọc được 15_TO_TRINH
   if (loai === 'bq') { try { r.ttr = (await read({ t: [SH.TTR, 'A6:B35'] })).t; hasTTR = true; } catch (e) { r.ttr = []; hasTTR = false; } }
   const T = n => r.tt[n - 4][1];
@@ -579,11 +634,14 @@ page('inan', {
   L() { return IN_LOAI.find(x => x.id === this.loai) || IN_LOAI[0]; },
   types() { return inTypes(); },
   daIn(x) { return (this.ia.get(iaKey(this.L().ten, x.ma)) || {}).n || 0; },
-  async load() {
+  async load(quiet) {
+    if (quiet && this.tmSua) return;                  // đang gõ thông tin thư mời thì không vẽ lại
     if (!this.types().some(x => x.id === this.loai)) this.loai = 'thumoi';
     $('inLoai').innerHTML = this.types().map(x => `<button data-l="${x.id}" class="${x.id === this.loai ? 'on' : ''}">${esc(x.ten)}</button>`).join('');
-    $('inLoai').querySelectorAll('button').forEach(b => b.onclick = async () => { this.loai = b.dataset.l; inLS('loai', this.loai); this.sel.clear(); this.f = 'all'; await this.load(); });
+    $('inLoai').querySelectorAll('button').forEach(b => b.onclick = async () => { if (this.tmSua && !confirm2(b, 'Bấm lại: bỏ phần chưa Lưu')) return; this.loai = b.dataset.l; inLS('loai', this.loai); this.sel.clear(); this.f = 'all'; await this.load(); });
     const L = this.L();
+    if (L.id === 'thumoi') try { if (await ensureTmRows()) msg(`Đã thêm khu thông tin thư mời vào 01_THONG_TIN (dòng ${TM_R}–${TM_CUOI}). Nhớ Lưu file (Ctrl+S).`, 'ok'); }
+      catch (e) { console.warn('ensureTmRows', e); if (!this.tmBao) msg(e.message, 'warn'); this.tmBao = true; }
     const ff = L.id === 'thumoi' ? [['all', 'Tất cả'], ['chua', 'Chưa check-in'], ['da', 'Đã check-in']] : L.id === 'bq' ? [['all', 'Tất cả']] : [['all', 'Tất cả'], ['chua', 'Chưa thu phiếu'], ['da', 'Đã thu phiếu']];
     ff.push(['cin', 'Chưa in'], ['din', 'Đã in']);
     $('inF').innerHTML = ff.map(([k, t]) => `<button data-f="${k}" class="${k === this.f ? 'on' : ''}">${t}</button>`).join('');
@@ -596,24 +654,48 @@ page('inan', {
     if ($('inMgr').open) this.renderMgr();
   },
   renderTm() {
-    const la = this.L().id === 'thumoi', b = $('inTm'); b.hidden = !la; if (!la) return;
+    const la = this.L().id === 'thumoi', b = $('inTm'); b.hidden = !la; this.tmSua = false; this.tmDung = ''; if (!la) return;
     const o = tmDoc(), d5 = this.d.d5, thieu = tmThieu(d5), nd = tmDong(o.noi_dung_hop);
     $('inTmS').innerHTML = thieu.length ? `<span class="chip warn">còn ${thieu.length} mục cần nhập hoặc xác nhận</span>` : '<span class="chip ok">đủ</span>';
     if (thieu.length) b.open = true;
     $('inTmB').innerHTML = (tmCu(d5) ? '<div class="banner warn small">Ngày họp đã đổi so với lần nhập trước. Kiểm tra lại giờ, ngày chốt danh sách, hạn xác nhận, nội dung họp rồi bấm Lưu.</div>' : '')
-      + '<div class="small muted">Tên công ty, ngày họp, địa điểm lấy từ Thiết lập đại hội. Các mục dưới đây nhập một lần, lưu trong file.</div>'
-      + TM_O.map(([k, ten, goi, bb]) => `<div class="field"><label>${esc(ten)}${bb ? ' *' : ''}</label>${k === 'noi_dung_hop' ? `<textarea rows="6" data-tm="${k}">${esc(o[k] || '')}</textarea>${nd > 6 ? `<span class="hint" style="color:var(--errfg)">Đang dài khoảng ${nd} dòng khi in. Nên rút còn 6 dòng để vừa 1 trang.</span>` : ''}` : `<input data-tm="${k}" value="${esc(o[k] || '')}">${goi ? `<span class="hint">${esc(goi)}</span>` : ''}`}</div>`).join('')
-      + '<button class="btn blue" id="inTmL">Lưu thông tin thư mời</button>';
+      + '<div class="small muted">Tên công ty, ngày họp, địa điểm lấy từ Thiết lập đại hội. Các mục dưới đây nhập một lần, ' + (TMS ? `lưu ở sheet 01_THONG_TIN dòng ${TM_R}–${TM_CUOI}; sửa ở đây hoặc trên sheet đều được.` : 'lưu trong file.') + '</div>'
+      + TM_O.map(([k, ten, goi, bb, , t]) => `<div class="field"><label>${esc(ten)}${bb ? ' *' : ''}</label>${k === 'noi_dung_hop' ? `<textarea rows="6" data-tm="${k}">${esc(o[k] || '')}</textarea>${nd > 6 ? `<span class="hint" style="color:var(--errfg)">Đang dài khoảng ${nd} dòng khi in. Nên rút còn 6 dòng để vừa 1 trang.</span>` : ''}` : `${t ? this.oLich(k, t, o[k]) : `<input data-tm="${k}" value="${esc(o[k] || '')}">`}${goi ? `<span class="hint">${esc(goi)}</span>` : ''}`}</div>`).join('')
+      + '<div class="row"><button class="btn blue" id="inTmL">Lưu thông tin thư mời</button>' + (TMS ? '<button class="btn auto" id="inTmX">Xem trong sheet</button>' : '') + '</div>';
+    $('inTmB').oninput = e => { this.tmSua = true; const i = e && e.target, x = i && i.parentNode.querySelector('[data-xem]'); if (x) x.textContent = i.value ? 'Sẽ in: ' + tmChu(i.value) : ''; };
+    this.tmGoc = { form: {}, luu: o }; $('inTmB').querySelectorAll('[data-tm]').forEach(i => { this.tmGoc.form[i.dataset.tm] = i.value; });      // để lúc Lưu biết mục nào vừa đổi trên form
+    if ($('inTmX')) $('inTmX').onclick = () => go(SH.TT, `B${TM_R + 1}`);
     $('inTmL').onclick = () => busy($('inTmL'), 'Đang lưu…', () => this.saveTm());
+  },
+  oLich(k, t, cu) {
+    const v = tmLich(cu, t), la = cu && !v;             // chữ cũ không đọc được thành ngày: hiện ra, giữ lại nếu chưa chọn ngày mới
+    return `<input type="${t}" min="2000-01-01${t === 'date' ? '' : 'T00:00'}" max="2100-12-31${t === 'date' ? '' : 'T23:59'}" data-tm="${k}" value="${v}"${la ? ` data-cu="${esc(cu)}"` : ''}><span class="hint" data-xem>${la ? 'Đang lưu: ' + esc(cu) : v ? 'Sẽ in: ' + esc(tmChu(v)) : ''}</span>`;
   },
   async saveTm() {
     if (!requireUser() || !requireUnlocked()) return;
-    const cu = tmDoc(), moi = { ngay: num(this.d.d5) }; $('inTmB').querySelectorAll('[data-tm]').forEach(i => moi[i.dataset.tm] = i.value.replace(/\r/g, '').trim());
+    const o = [...$('inTmB').querySelectorAll('[data-tm]')], ten = k => TM_O.find(x => x[0] === k)[1], goc = this.tmGoc;
+    const sai = o.find(i => /^date/.test(i.type) && !i.validity.valid);
+    if (sai) { sai.focus(); return msg(`Mục "${ten(sai.dataset.tm)}" chưa đúng: chọn đủ ngày${sai.type === 'date' ? '' : ' và giờ'}.`, 'err'); }
     try {
-      await sset({ dhd_thumoi: moi });
-      const doi = nkDoi(TM_O.map(([k, ten]) => [ten, cu[k] || '', moi[k] || '']));
-      if (doi) await logNK('Thông tin thư mời', 'Sửa thông tin in trên thư mời. ' + doi);
-      const thieu = tmThieu(this.d.d5); if (!thieu.length) $('inTm').open = false; await this.load();
+      // đọc lại nơi lưu ngay trước khi ghi, chỉ ghi mục vừa đổi trên form: không đè lên chỗ vừa sửa trên sheet hoặc ở cửa sổ kia
+      const doc = async () => { TMS = tmNhan((await read({ t: [SH.TT, `A${TM_R}:B${TM_CUOI}`] })).t); return !!TMS; };
+      let sheet = await doc();
+      if (!sheet) { ensureTmRows.done = false; try { await ensureTmRows(); } catch (e) { console.warn('ensureTmRows', e); } sheet = await doc(); }
+      const cu = tmDoc(), moi = Object.assign({}, cu, { ngay: num(this.d.d5) }), dung = [], sua = [];
+      o.forEach(i => {
+        const k = i.dataset.tm; if (i.value === goc.form[k]) return;
+        const v = i.value.replace(/\r/g, '').trim(); moi[k] = /^date/.test(i.type) ? (v ? tmChu(v) : i.dataset.cu || '') : v; sua.push(k);
+        if ((cu[k] || '') !== (goc.luu[k] || '') && (cu[k] || '') !== moi[k]) dung.push(`${ten(k)}: "${cu[k] || '(trống)'}"`);
+      });
+      const dau = dung.join('; ');
+      if (dau && this.tmDung !== dau) { this.tmDung = dau; return msg(`Vừa được sửa ở nơi khác – ${dau}. Bấm Lưu lần nữa để lấy nội dung trên form này, hoặc mở lại màn này để giữ nội dung đó.`, 'warn'); }
+      this.tmDung = '';
+      if (sheet) await write([...TM_O.map((x, i) => [x, i]).filter(([x]) => sua.includes(x[0])).map(([x, i]) => [SH.TT, `B${TM_R + 1 + i}`, [[tmO(moi[x[0]], x[5])]]]), [SH.TT, `B${TM_CUOI}`, [[moi.ngay || TM_CHUA]]]]);
+      else await sset({ dhd_thumoi: moi });                  // dòng 68–84 đang bị dùng việc khác thì vẫn lưu ẩn như trước
+      this.tmSua = false;
+      const doi = nkDoi(TM_O.map(([k, t]) => [t, cu[k] || '', moi[k] || '']));
+      if (doi) await logNK(sheet ? `01_THONG_TIN!B${TM_R + 1}:B${TM_CUOI}` : 'Thông tin thư mời', 'Sửa thông tin in trên thư mời. ' + doi);
+      await this.load(); const thieu = tmThieu(this.d.d5); if (!thieu.length) $('inTm').open = false;
       msg(thieu.length ? `Đã lưu. Còn thiếu: ${thieu.join(', ')}.` : 'Đã lưu thông tin thư mời. Nhớ Lưu (Ctrl+S).', thieu.length ? 'warn' : 'ok');
     } catch (e) { fail(e); }
   },
